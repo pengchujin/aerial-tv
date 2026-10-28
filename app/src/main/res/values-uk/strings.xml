@@ -328,4 +328,6 @@
     <string name="ss_sleep">Сон</string>
     <string name="ss_sleep_hint">Без заставки: коли мине час, телевізор переходить у режим очікування, як від кнопки живлення. Багато телевізорів потім вмикаються лише кнопкою живлення.</string>
     <string name="cc_update_to">Оновити до %1$s</string>
+    <string name="cc_power">Живлення</string>
+    <string name="cc_power_unavailable">Не вдалося відкрити системне меню живлення. Переконайтеся, що Aerial Home Guard увімкнено.</string>
 </resources>

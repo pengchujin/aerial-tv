@@ -336,4 +336,6 @@
     <string name="ss_sleep">Standby</string>
     <string name="ss_sleep_hint">No screensaver: when the time comes, the TV goes to standby, as with its power button. Many TVs then wake only with the power button.</string>
     <string name="cc_update_to">Update to %1$s</string>
+    <string name="cc_power">Power</string>
+    <string name="cc_power_unavailable">Could not open the system power menu. Make sure Aerial Home Guard is enabled.</string>
 </resources>
