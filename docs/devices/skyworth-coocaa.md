@@ -229,3 +229,8 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 报告人另装了第三方桌面当 HOME 再让 Aerial 守护接管，我们不推荐另装 App，这条路不进说明。
 - 同为酷开的 8R134_G7E（RTD2885N，安卓 11，#1729）没有这个问题：Aerial 是默认桌面、守护在跑，报的是开机不进 Aerial，等开机后的诊断。
 
+
+## 7T633_A3F（mt9633）：播放时被 SkyRMService 强停（#1693，2026-11-28 读报告人的 logcat）
+
+- `system_server` 里的 `SkyRMService_play`：某个 App 开始播放（`start player and start freeze mPlayTotalSwitch = true`，随便听、OK 影视等）时，按一张名单处理后台的 App，`app.orchard.tv` 是 `isPlayPlicy =kill`（`Force stopping app.orchard.tv ... from pid 795`），酷开桌面是 `freeze`。和 skyresource 的自启 / 后台保留表（Aerial 已是 `autoallow:1 backstrate:2`）不是一张表。名单从哪来、能不能改，还在问报告人。
+- 开机进 HDMI1：`settings global boot_start_tv_source=HDMI1`，电视设置里的「开机启动主页」没把它清掉。

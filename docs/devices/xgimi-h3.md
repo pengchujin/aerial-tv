@@ -118,3 +118,9 @@ H6 4K（`pig_chivalrous` / `Product_dahuangya`，固件 v1.2.13，#1618，报告
 ## 开机校正对话框挡住兜底（PR #1449 作者追加，1.97，2026-11-14）
 
 开机自动对焦 / 梯形校正时 `com.xgimi.systemui` 在锁定期间弹 `com.open.ui.widget.dialog.TVUIDialog`，产生一条窗口事件。9ebb603 要求「这次绑定一个事件都没收到」才兜底，于是这条对话框事件让兜底永远不出手：作废记录现场 8 分钟黑屏。报告人本地删掉这一项后 69.9 秒救援、73 秒 Aerial 到前台。main 上改成不算类名含 `Dialog` 的事件（`sawScreenEvent`），别的事件仍会挡住兜底：锁定期间安卓看不到不支持直接启动的 Activity，`lastWindow` 可能空着而屏幕上有东西，整项删掉会把 Aerial 拉到它上面。我们手上没有极米，没有真机验证。
+
+## Z6X 第五代（dragon_healthy，mt5889，安卓 11，#1819，2026-11-28 报告人日志）
+
+- 主页键：固件 `XgimiWindowManagerDomestic.homePress` 在系统层先拦，同时拉起 `com.xgimi.xgimiframeworkui/.resolver.ResolverActivity`；守护也接住了，约 1.2 秒后拉回，中间露一下选择框 / 极米桌面。
+- 首选 HOME 记录几分钟内被固件作废成 `always="false"`；开机时 ResolverActivity 卡在 INITIALIZING 约 53 秒，Aerial 约 68 秒才拿到焦点。
+- 一次开机里 Aerial 被 OomAdjuster 杀 10 次，守护被从启用列表拿掉多次；守护重绑的几秒里按主页键会停在原桌面。
