@@ -118,6 +118,13 @@ object KidsTime {
         return u
     }
 
+    /**
+     * Whether [today] starts a new day after [stored]. A day before it is the clock behind: TVs
+     * without a clock of their own start at a past date until the network sets the time, and a
+     * power cut used to wipe the day's minutes and a break (full app's KidsTime.isNewDay, #1826).
+     */
+    fun isNewDay(stored: String, today: String): Boolean = stored.isEmpty() || today > stored
+
     /** "2026-11-02": the day the usage counts for. */
     fun dayOf(now: Long, zone: TimeZone = TimeZone.getDefault()): String {
         val c = calendar(now, zone)
@@ -160,6 +167,7 @@ object Kids {
     val active: Boolean get() = enabled && !suspended && allowed.isNotEmpty()
     var usage = KidsUsage(); private set
     private var usageDay = ""
+    private var clockBehindNoted = false
     var lock: KidsLock? = null; private set
 
     /** Home redraws for the mode coming or going, or the lock; set by HomeActivity. */
@@ -239,9 +247,15 @@ object Kids {
 
     private fun changed() { poke(); onChange() }
 
+    /** A later day starts with nothing watched; an earlier one is the clock behind (KidsTime.isNewDay). */
     private fun rollDay(now: Long) {
         val day = KidsTime.dayOf(now)
         if (day == usageDay) return
+        if (!KidsTime.isNewDay(usageDay, day)) {
+            if (!clockBehindNoted) Log.i(TAG, "kids: clock at $day, before $usageDay; the day's time is kept")
+            clockBehindNoted = true
+            return
+        }
         usageDay = day
         saveUsage(KidsUsage(allowUntil = usage.allowUntil.takeIf { it > now } ?: 0))
     }

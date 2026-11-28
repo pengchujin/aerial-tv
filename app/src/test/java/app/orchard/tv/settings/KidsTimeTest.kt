@@ -87,4 +87,14 @@ class KidsTimeTest {
         val b = KidsTime.advance(RestrictedRules(breakEvery = 30), KidsUsage(continuousMs = 40 * min, allowUntil = monday + min), min, 0, monday)
         assertEquals(0L, b.breakUntil)
     }
+
+    @Test
+    fun onlyALaterDayIsANewDay() {
+        assertEquals(true, KidsTime.isNewDay("", "2026-11-28"))
+        assertEquals(true, KidsTime.isNewDay("2026-11-28", "2026-11-29"))
+        assertEquals(true, KidsTime.isNewDay("2026-12-31", "2027-01-01"))
+        // A TV without its own clock starts in the past after a power cut (#1826).
+        assertEquals(false, KidsTime.isNewDay("2026-11-28", "2020-01-01"))
+        assertEquals(false, KidsTime.isNewDay("2026-11-28", "2026-11-27"))
+    }
 }
