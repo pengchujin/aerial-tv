@@ -113,6 +113,15 @@ object Diagnostics {
             " install=${Build.VERSION.SDK_INT < 26 || pm.canRequestPackageInstalls()}" +
             " location=${granted(context, Manifest.permission.ACCESS_FINE_LOCATION)}" +
             " usage=${HomeGuardService.usageStatsAllowed(context)}" + restrictedSettings(context))
+        // Home Guard on with the two grants it falls back on gone looked healthy everywhere but in
+        // the two flags above, which nobody read (NVIDIA SHIELD, issue #1799): say it plainly.
+        if (accessibility?.contains("${context.packageName}/") == true) {
+            val missing = listOfNotNull(
+                "usage stats".takeUnless { HomeGuardService.usageStatsAllowed(context) },
+                "notification listener".takeUnless { NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName) },
+            )
+            if (missing.isNotEmpty()) appendLine("  Home Guard lacks: ${missing.joinToString()}; the install command's repair (or a new install) grants them again")
+        }
         appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}")
         appendLine("Screensaver enabled=${secure(context, "screensaver_enabled")} components=${secure(context, "screensaver_components")} Aerial's=${Wallpapers.screensaver}")
         // TCL's "open at power-on", which install.sh sets and Aerial cannot write back itself (a
