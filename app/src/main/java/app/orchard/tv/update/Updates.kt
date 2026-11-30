@@ -24,6 +24,8 @@ import androidx.core.content.edit
 import app.orchard.tv.BuildConfig
 import app.orchard.tv.guard.GuardSetup
 import app.orchard.tv.system.DiagLog
+import app.orchard.tv.system.HomeStatus
+import app.orchard.tv.system.SystemProbe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -509,7 +511,7 @@ object Updates {
     }
 
     private fun openConfirmation(app: Context, id: Int, confirm: Intent) {
-        runCatching { app.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onSuccess {
+        runCatching { app.startActivity(confirm.addFlags(installerFlags(app))) }.onSuccess {
             DiagLog.i("update: session $id asks to confirm; page started")
             awaitSession(app, id, CONFIRM_TIMEOUT_MS, "confirmation page of session $id did not come up", confirmation = true)
         }.onFailure {
@@ -530,7 +532,7 @@ object Updates {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && !auto) {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-            if (confirm != null && runCatching { app.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+            if (confirm != null && runCatching { app.startActivity(confirm.addFlags(installerFlags(app))) }.isSuccess) return
         }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && id >= 0) runCatching { app.packageManager.packageInstaller.abandonSession(id) }
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
@@ -719,12 +721,25 @@ object Updates {
     private fun versionCode(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
+    /**
+     * The installer's pages in a task of their own that goes back to Home when it ends, where Aerial
+     * is the default Home. The update closes Aerial, so its task is gone by the time the installer's
+     * "Done" is pressed, and Android then showed whatever app was used before: TizenTube, an input,
+     * another app on a Hisense E5K with Aerial its Home and no Home Guard (issues #1821 #1757).
+     * Not where another launcher is Home: there the flag brought the stock launcher up under the
+     * confirmation page, Home Guard put Aerial back over both, and the page was hidden behind it
+     * (TCL MT5879, 2026-11-28, self compile's confirmation).
+     */
+    private fun installerFlags(context: Context): Int =
+        if (SystemProbe.homeStatus(context) == HomeStatus.Default) Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_TASK_ON_HOME
+        else Intent.FLAG_ACTIVITY_NEW_TASK
+
     private fun openInstaller(context: Context, app: Context, file: File): Boolean {
         val uri = if (Build.VERSION.SDK_INT >= 24) FileProvider.getUriForFile(app, "${app.packageName}.files", file)
         else Uri.fromFile(file)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or installerFlags(app))
         return try {
             GuardSetup.noteInstallerOpened(app)
             context.startActivity(intent)

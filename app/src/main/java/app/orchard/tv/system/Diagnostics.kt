@@ -113,9 +113,25 @@ object Diagnostics {
             " install=${Build.VERSION.SDK_INT < 26 || pm.canRequestPackageInstalls()}" +
             " location=${granted(context, Manifest.permission.ACCESS_FINE_LOCATION)}" +
             " usage=${HomeGuardService.usageStatsAllowed(context)}" + restrictedSettings(context))
+        // Home Guard on with the two grants it falls back on gone looked healthy everywhere but in
+        // the two flags above, which nobody read (NVIDIA SHIELD, issue #1799): say it plainly.
+        if (accessibility?.contains("${context.packageName}/") == true) {
+            val missing = listOfNotNull(
+                "usage stats".takeUnless { HomeGuardService.usageStatsAllowed(context) },
+                "notification listener".takeUnless { NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName) },
+            )
+            if (missing.isNotEmpty()) appendLine("  Home Guard lacks: ${missing.joinToString()}; the install command's repair (or a new install) grants them again")
+        }
         appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}")
         appendLine("Screensaver enabled=${secure(context, "screensaver_enabled")} components=${secure(context, "screensaver_components")} Aerial's=${Wallpapers.screensaver}")
-        appendLine("Sounds      sound_effects_enabled=${system(context, Settings.System.SOUND_EFFECTS_ENABLED)}")
+        // TCL's "open at power-on", which install.sh sets and Aerial cannot write back itself (a
+        // private system setting): whether an update left it, for a report like issue #1781's.
+        val bootApp = system(context, "boot_app_componentname")
+        val bootKept = global(context, "aerial_boot_app_componentname")
+        if (bootApp != null || bootKept != null) {
+            appendLine("Boot app    boot_app_mode=${system(context, "boot_app_mode")} boot_app_componentname=$bootApp; install.sh kept ${bootKept ?: "-"}")
+        }
+        appendLine("Sounds     sound_effects_enabled=${system(context, Settings.System.SOUND_EFFECTS_ENABLED)}")
         appendLine("Effects     ${AerialSettings.effects.key}, lite=${AerialSettings.lite}; ${DeviceClass.describe(context)}")
         appendLine("Compiled    ${compiled(context)}; self compile ${app.orchard.tv.update.SelfCompile.diagnostics(context)}")
         appendLine("Frames      ${FrameStats.summary()}")
@@ -139,7 +155,7 @@ object Diagnostics {
         appendLine("**Brightness**")
         appendLine("```")
         appendLine("Aerial can set it: ${Brightness.level(context) != null}")
-        appendLine("  global picture_backlight=${global(context, "picture_backlight")}  system screen_brightness=${system(context, Settings.System.SCREEN_BRIGHTNESS)} mode=${system(context, Settings.System.SCREEN_BRIGHTNESS_MODE)}")
+        appendLine("  global picture_backlight=${global(context, "picture_backlight")} xiaomi_picture_backlight=${global(context, "xiaomi_picture_backlight")}  system screen_brightness=${system(context, Settings.System.SCREEN_BRIGHTNESS)} mode=${system(context, Settings.System.SCREEN_BRIGHTNESS_MODE)}")
         appendLine("```")
 
         appendLine()
