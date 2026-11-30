@@ -1546,7 +1546,13 @@ class HomeGuardService : AccessibilityService() {
         // stopped, and the lift went to the system as a Home press of its own. Its "homekey" then
         // ended the visit and Aerial came back 0.4 s after the task manager opened.
         val homeStillDown = SystemClock.uptimeMillis() - homeDownTakenAt < HOME_DOWN_KEEP_MS
-        val wanted = !keysPassThrough && !screenOff && !padGame && !mouseHang &&
+        // With a gamepad connected too: pressed twice, Home opened SystemUI's recent apps, which
+        // made this a pad game in another app, so the filter stopped before the second press came
+        // up. The lift went to the system, which started the stock launcher 0.3 s later (NVIDIA
+        // SHIELD, Android 11, issue #1798: the reporter's logcat, "stopped filtering keys" 16 ms
+        // before WindowManager saw the key up). The hold ends with the key, as a press is short.
+        val padGameNow = padGame && !homeStillDown
+        val wanted = !keysPassThrough && !screenOff && !padGameNow && !mouseHang &&
             (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R || aerialInFront || always || homeStillDown)
         // A profile asking for the filter has it with Aerial the default Home too. Coocaa firmware
         // starts its own launcher on Home through a category of its own whatever Home resolves
@@ -2454,9 +2460,12 @@ class HomeGuardService : AccessibilityService() {
         if (aerialResumed || SystemClock.uptimeMillis() < allowStockUntil) return@Runnable
         val since = SystemClock.uptimeMillis() - broughtBackAt
         if (since < 1_000) return@Runnable
-        // Unless the viewer has opened an app since.
+        // Unless the viewer has opened an app since. Not a window of SystemUI or another package
+        // with nothing to launch: the recent apps Home opened went away under the stock launcher
+        // and sent the last window change, and the stock launcher stayed (NVIDIA SHIELD,
+        // Android 11, issue #1798: RecentsTvActivity, then tvlauncher, then a SystemUI event).
         val front = lastWindow?.first
-        if (front != null && front != packageName && front !in stockHomes) return@Runnable
+        if (front != null && front != packageName && front !in stockHomes && isApp(front)) return@Runnable
         // Up to Android 11, a Home the system handled itself holds app starts back for 5 s, and the
         // start is still to come (TCL MT5879): look once more after that rather than start twice.
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R && aerialResumedAt < broughtBackAt && since < APP_SWITCH_HOLD_MS) {
