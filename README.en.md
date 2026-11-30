@@ -221,6 +221,7 @@ Most TVs sold in China only accept their own home screen and clear third-party a
 | Xiaomi | Mi TV 2S (MIUITV 1.3.33) | Android 5.1 | ✅ Full app installed from USB; with Home Guard turned on from Control Center, Home, power cycle and standby wake return to Aerial ([#1237](https://github.com/pengchujin/aerial-tv/issues/1237)) |
 | Xiaomi | Mi TV 2 (MiTV2-49) | Android 4.3 | ❌ Aerial Lite installs and runs, but the system opens Xiaomi's launcher by component on Home, so it cannot be the home screen ([#770](https://github.com/pengchujin/aerial-tv/issues/770)) |
 | Huawei | M330 box | Android 4.4 | ❌ Aerial Lite installs, but the firmware sets its own launcher back as the default at every boot ([#850](https://github.com/pengchujin/aerial-tv/issues/850)) |
+| Huawei | Vision 86 (KEPL-280D, HarmonyOS 4.3) | Android 10 | ⚠️ Default Home, Home Guard, screensaver, boot and Home work; Control Center's Settings, Network and Sound don't open (Huawei signature permissions), the brightness slider doesn't move the backlight, no inputs list ([#1830](https://github.com/pengchujin/aerial-tv/issues/1830)) |
 | Xiaomi (Fengmi) | Ultraman series projector | Android 9 | ✅ ([notes](docs/devices/xiaomi-ultraman-projector.md)) |
 | TCL | MT5879 (China), 98T8H | Android 11 | ✅ In daily use ([notes](docs/devices/tcl-mt5879-cn.md); 98T8H: [#803](https://github.com/pengchujin/aerial-tv/issues/803)) |
 | TCL | Q9L Pro | Android 14 | ⚠️ ADB over a USB cable only; allow Aerial to auto-start in the TV manager; inputs switch from 1.77 on ([#792](https://github.com/pengchujin/aerial-tv/issues/792)) |
@@ -282,6 +283,8 @@ Most TVs sold in China only accept their own home screen and clear third-party a
 | Vidda | X75 Ultra (75V7N-Ultra, VIDAA_TV, MT9653) | Android 11 | ✅ Boots straight into Aerial with both Hisense properties set, and wakes back to it in about a second; from the next release the install script sets `persist.sys.boot.source_pkg` on Android 11 too ([#1788](https://github.com/pengchujin/aerial-tv/issues/1788)) |
 | Hisense | VIDAA_TV (HZ55E3D-J, Hi3751V551) | Android 7 | ✅ The standard build from a USB drive works ([#1298](https://github.com/pengchujin/aerial-tv/issues/1298)) |
 | Hisense | HZ55A65 | Android 7 | ✅ Standard build from a USB drive: Home, power-on, standby, inputs, screensaver and the phone page work; volume and brightness not confirmed ([#1545](https://github.com/pengchujin/aerial-tv/issues/1545)) |
+| Hisense | VIDAA_TV (Hi3751V551) | Android 5.1.1 | ✅ Boots straight into Aerial once the agent set `persist.vt.use_home_pkg`; Home shows 聚好看 for a moment before Aerial ([#1847](https://github.com/pengchujin/aerial-tv/issues/1847)) |
+| Hisense | VIDAA_TV (MT9653, E5Q_PRO, 02.02.70.01) | Android 11 | ✅ With `persist.vt.use_home_pkg` set, Home no longer flashes the stock launcher; Home, standby and restarts all land on Aerial ([#1850](https://github.com/pengchujin/aerial-tv/issues/1850)) |
 | Vidda | 65V1R-Pro | Android 14 | ✅ Home, boot, wake, inputs, brightness and the screensaver work ([#1295](https://github.com/pengchujin/aerial-tv/issues/1295)) |
 | Vidda | VL7R-PRO 4K laser projector (MT9655, mt5877) | Android 14 | ✅ Home managed by guard; boots to stock launcher for ~2s then switches to Aerial; leave com.hisense.screen alone (focus motor) ([notes](docs/devices/hisense-vidaa.md#vidda-vl7r-pro-激光投影仪mt9655mt5877安卓-141605报告人-agent-实测-199), [#1605](https://github.com/pengchujin/aerial-tv/issues/1605)) |
 | Xiaomi | MiTV-MTTP0 (low RAM) | Android 9 | ✅ Home, boot, wake and inputs pass; a few seconds back to Aerial when memory is tight ([#1285](https://github.com/pengchujin/aerial-tv/issues/1285)) |
@@ -318,7 +321,7 @@ Most TVs sold in China only accept their own home screen and clear third-party a
 | Phicomm | T1 box (S912) | Android 7.1.2 | ✅ Moving down from the first row into all apps stutters a little; Personalize → Effects → Smooth helps ([#876](https://github.com/pengchujin/aerial-tv/issues/876)) |
 
 - **Android 4.0–4.4**: [Aerial Lite](#lite) (first release, a beta).
-- **Not supported**: LG webOS, Samsung Tizen, Huawei Vision (HarmonyOS), and Android older than 4.0.
+- **Not supported**: LG webOS, Samsung Tizen, Huawei Vision sets without Android compatibility (the Vision 86 on HarmonyOS 4 with Android 10 works, see the table), and Android older than 4.0.
 - **Can't open ADB**: old LeTV sets, Honor Vision, old Konka models (no version number to tap).
 - **Slow or low-memory TVs**: from 1.48 Aerial picks Lite effects on its own (solid panels, no highlights); you can also choose it in Personalize → Effects.
 

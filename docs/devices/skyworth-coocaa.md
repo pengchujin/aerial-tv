@@ -227,6 +227,7 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 开机首页属性 `persist.service.homepage.pkg/cls`（shell 能写），改成 Aerial 后 `com.tianci.system` 开机 30 秒内改回，4 次只成功 1 次。
 - **`set-home-activity app.orchard.tv/.MainActivity` 返回 Success，1 秒后固件强停、清数据并卸载了 Aerial**（`Force stopping app.orchard.tv ... clear data ... deletePackageX`）。报告人用别的包名做同样操作没被卸载，推测固件按包名有名单。所以这台**不要对 Aerial 做 set-home-activity / role**。
 - 报告人另装了第三方桌面当 HOME 再让 Aerial 守护接管，我们不推荐另装 App，这条路不进说明。
+- 2026-11-29 报告人停用锚点桌面后重测（2.16 / 2.21）：Aerial 成了 HOME，守护绑定，主页键 `Home key left to the system, Aerial being the default Home`，酷开 SLauncher 照样起 `com.ccos.cooui.movieplatform.MainActivity`，守护 0.46–0.93 秒拉回。和 8R720_A5FP（RTD2885P，安卓 13，#1836，同一个类，闪 0.2 秒）一样，是「Aerial 是默认桌面仍闪酷开桌面」那一类，`filterHomeAlways` 能挡住，按型号内置等户主定。
 - 同为酷开的 8R134_G7E（RTD2885N，安卓 11，#1729）没有这个问题：Aerial 是默认桌面、守护在跑，报的是开机不进 Aerial，等开机后的诊断。
 
 
@@ -234,3 +235,16 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 
 - `system_server` 里的 `SkyRMService_play`：某个 App 开始播放（`start player and start freeze mPlayTotalSwitch = true`，随便听、OK 影视等）时，按一张名单处理后台的 App，`app.orchard.tv` 是 `isPlayPlicy =kill`（`Force stopping app.orchard.tv ... from pid 795`），酷开桌面是 `freeze`。和 skyresource 的自启 / 后台保留表（Aerial 已是 `autoallow:1 backstrate:2`）不是一张表。名单从哪来、能不能改，还在问报告人。
 - 开机进 HDMI1：`settings global boot_start_tv_source=HDMI1`，电视设置里的「开机启动主页」没把它清掉。
+- 2026-11-29 报告人逐项试了电视设置的「开机启动」：HDMI1 / HDMI2 / 电视直播 / 视频 / 记忆分别写成 `HDMI1` / `HDMI2` / `VOD` / `AV` / `REMEMBER`；选「主页」**不改**这个值，留着上一次的。电视设置和 `settings list` 里都没有「播放时清理」之类的开关，播放时强停按固件限制处理。
+
+## 7S72_A4（MStar m7221，安卓 8，固件 022.008.220，2 GB 无 swap，#1845，2026-11-29 报告人实测）
+
+- 酷开 `SkyLowMem` 按「是不是第三方」决定杀谁（`isThirdApp app.orchard.tv, ret = true`），Aerial 在前台不杀，退到后台 10–15 秒就被 `forceStopPackage`，被杀时 `MemAvailable` 还有约 790 MB（`third.get.enablekillapp=true`、`persist.sys.lowmem=50`），是策略不是内存不够。酷开和 system 的包 `ret = false`，永不杀。
+- 守护跟着进程死；通知监听也同死，靠同步适配器约 30 秒一次复活，复活时用户在视频 App 里就留着（`re-enabled ... with com.ktcp.video in front; leaving it there`），回到酷开桌面后再拉回，所以主页键「失效」10–30 秒。`filterHomeAlways` 对这一类没用（按键时守护已经不在）；写 `persist.service.homepage.*` 这台的 `ccosservice` 不读。App 这边没有办法让固件不杀，按固件限制处理。
+- `dumpsys window` 有两段焦点，第一段 `mCurrentFocus=null`、`mFocusedApp` 是常驻的酷开桌面；`selftest.sh` 原来取第一行，误报 FAIL；main 上改成取 `mCurrentFocus=Window`（官网上的脚本发版部署后才更新）。
+
+## 7S77_M2（MStar M7221，安卓 8，固件 020.012.170，#1848，2026-11-29 报告人实测）：开机切到 HDMI 盒子
+
+- 开机先到 HDMI1 上的 IPTV 盒子：盒子开机发 CEC Active Source（0x82），固件 NVRAM 里的开机通道是 HDMI1（`getBootSelectSource=9`，只有 getter，不在 settings、不在 pcfg），冷启动约 12 秒后固件自己切到有信号的 HDMI（`START_HDMISINGAL_CHECK_DELAY=12000`）。关掉 CEC 总开关就不切，但盒子的遥控透传和电源联动一起没了。
+- Aerial 这边正常（默认桌面、守护、按主页键直接回）；守护开机故意不拉走 CEC 切过去的信号源（防止打断用户要看的输入）。「开机也强制回 Aerial」的开关诉求在 #1849，等户主定。
+
