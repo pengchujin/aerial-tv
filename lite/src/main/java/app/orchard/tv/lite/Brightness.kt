@@ -19,6 +19,9 @@ import android.util.Log
  */
 object Brightness {
     private const val XIAOMI_BACKLIGHT = "picture_backlight"
+    // Xiaomi's panel's own key on newer firmware, read where it exists and written with the other
+    // (the full app's Brightness.XIAOMI_PANEL_BACKLIGHT, issue #1752).
+    private const val XIAOMI_PANEL_BACKLIGHT = "xiaomi_picture_backlight"
     private var mitvLevel: Int? = null
 
     private fun installed(context: Context, pkg: String) = runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
@@ -31,8 +34,18 @@ object Brightness {
     private fun storedLevel(context: Context): Int? =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("mitv_backlight", -1).takeIf { it in 1..100 }
 
+    /**
+     * FengOS projectors: no brightness in their own settings, and a screen_brightness other than
+     * the framework default leaves the DLP light engine dark after the next standby (the full
+     * app's SystemProbe.hidesBrightness, issue #1668). No row there, and nothing written. Known by
+     * the FengOS settings panel or Fengmi's launcher (Q1 Pro, olaf, has only the launcher; #1661).
+     */
+    fun hidden(context: Context): Boolean =
+        installed(context, "cn.formovie.fengos.settings") || installed(context, "com.tvfengmi.launcher")
+
     /** Current level as 0..1, or null when Lite cannot change it on this TV. */
     fun level(context: Context): Float? {
+        if (hidden(context)) return null
         // Hisense laser: the light source's own level, which screen_brightness does not touch.
         HisenseLaserPanel.level(context)?.let { return it }
         // TCL MS901 / MStar ONLY: read the TV's own brightness store, not the picture SDK's
@@ -44,6 +57,7 @@ object Brightness {
         return when {
             usesXiaomiBacklight(context) -> {
                 if (context.checkCallingOrSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) return null
+                Settings.Global.getString(r, XIAOMI_PANEL_BACKLIGHT)?.toIntOrNull()?.let { return it.coerceIn(0, 100) / 100f }
                 Settings.Global.getInt(r, XIAOMI_BACKLIGHT, 50) / 100f
             }
             MitvPanel.usable(context) -> (mitvLevel ?: MitvPanel.level(context) ?: storedLevel(context) ?: 50) / 100f
@@ -60,6 +74,7 @@ object Brightness {
 
     /** One notch (5%) up or down, never to 0 (Xiaomi turns the backlight off there, issue #174). */
     fun adjust(context: Context, direction: Int): Float? {
+        if (hidden(context)) return null
         // Hisense laser: 11 notches of the TV's own level, where 5% would land on the same notch
         // twice and the row would seem to stick.
         HisenseLaserPanel.level(context)?.let { current ->
@@ -91,7 +106,10 @@ object Brightness {
         runCatching {
             when {
                 installed(context, "com.tcl.settings") && TclPicture.backlight(context) != null -> TclPicture.setBacklight(context, next)
-                usesXiaomiBacklight(context) -> Settings.Global.putInt(r, XIAOMI_BACKLIGHT, next)
+                usesXiaomiBacklight(context) -> {
+                    if (Settings.Global.getString(r, XIAOMI_PANEL_BACKLIGHT) != null) Settings.Global.putInt(r, XIAOMI_PANEL_BACKLIGHT, next)
+                    Settings.Global.putInt(r, XIAOMI_BACKLIGHT, next)
+                }
                 else -> {
                     Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                     Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS, (next * 255 / 100).coerceAtLeast(1))
@@ -112,7 +130,12 @@ object Brightness {
             if (runCatching { context.sendBroadcast(backlight) }.isSuccess) return true
         }
         if (installed(context, "com.tcl.settings")) {
-            val shown = runCatching { context.startService(Intent("com.tcl.settings.SHOW_WINDOW").setPackage("com.tcl.settings")) }.getOrNull() != null
+            // With the extras TCL's own settings key sends; bare, the panel showed nothing on TCL
+            // r34a0 (Android 5.1.1) and took the settings key with it (the full app's
+            // SystemProbe.tclSettingsWindow, issue #1625).
+            val panel = Intent("com.tcl.settings.SHOW_WINDOW").setPackage("com.tcl.settings")
+                .putExtra("Type", "Settings").putExtra("flag", "1")
+            val shown = runCatching { context.startService(panel) }.getOrNull() != null
             if (shown) return true
         }
         val pm = context.packageManager

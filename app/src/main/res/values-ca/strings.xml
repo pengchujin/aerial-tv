@@ -174,7 +174,7 @@
     <string name="cc_inputs_list">Mostra a la llista</string>
     <string name="cc_inputs_list_hint">Desmarca les entrades que el televisor llista però no té, o que no fas servir mai. Desapareixen de la llista i de l\'inici.</string>
     <string name="cc_inputs_cec">Canvia quan s\'encén un dispositiu</string>
-    <string name="cc_inputs_cec_hint">Quan una consola o un descodificador s\'encén sol per HDMI-CEC (One Touch Play), el televisor canvia a la seva entrada, com fa la pantalla d\'inici pròpia del televisor. No tots els televisors avisen quan passa; els Amlogic, com molts models de Xiaomi, sí.</string>
+    <string name="cc_inputs_cec_hint">Quan una consola o un descodificador s\'encén sol per HDMI-CEC (One Touch Play), el televisor canvia a la seva entrada, com fa la pantalla d\'inici pròpia del televisor. No tots els televisors avisen quan passa; els Amlogic, com molts models de Xiaomi, sí, i als Whaley funciona mentre l\'inici d\'Aerial és en primer pla.</string>
     <string name="cc_inputs_pin">Mostra a l\'inici (les que vulguis)</string>
     <string name="cc_inputs_boot">En engegar el televisor (només una)</string>
     <string name="cc_inputs_boot_none">Cap, queda\'t a Aerial</string>
@@ -234,6 +234,7 @@
     <string name="weather_thunder">Tempestes</string>
     <string name="weather_temperature">%1$d°</string>
     <string name="weather_high_low">Màx.:%1$d°  Mín.:%2$d°</string>
+    <string name="weather_hours_ago">Fa %d h</string>
     <string name="st_columns">Aplicacions per fila</string>
     <string name="st_columns_hint">Quantes aplicacions caben a l\'amplada de l\'inici i de les carpetes. Amb sis en veus més d\'un cop d\'ull; amb quatre són més grans i es veuen millor des de l\'altra punta de l\'habitació.</string>
     <string name="st_peek">Segona fila</string>
@@ -318,4 +319,12 @@
     <string name="kids_blocked">%s no està permès aquí</string>
     <string name="kids_warn">Queden %d min de tele</string>
     <string name="kids_warn_break">Pausa d\'aquí a %d min</string>
+    <string name="a11y_delete">Suprimeix</string>
+    <string name="cc_about">Quant a Aerial</string>
+    <string name="cc_about_update">Actualització de programari</string>
+    <string name="cc_about_latest">Actualitzat</string>
+    <string name="cc_about_version">Versió %1$s</string>
+    <string name="ss_sleep">Mode d\'espera</string>
+    <string name="ss_sleep_hint">Sense estalvi de pantalla: quan arriba l\'hora, el televisor entra en mode d\'espera, com quan prems el botó d\'engegada. Molts televisors després només es tornen a engegar amb el botó d\'engegada.</string>
+    <string name="cc_update_to">Actualitza a la %1$s</string>
 </resources>

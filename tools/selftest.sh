@@ -44,7 +44,9 @@ config() { sh_ am broadcast -a app.orchard.tv.CONFIG -n "$PKG/.guard.ConfigRecei
 fg() {
   local d w
   d=$(sh_ dumpsys window)
-  w=$(printf '%s\n' "$d" | grep -m1 "mCurrentFocus=" | grep -oE ' [A-Za-z0-9_.]+/' | head -n1 | tr -d ' /')
+  # A window, not the first line: Coocaa 7S72_A4 (Android 8) prints two displays' focus, the first
+  # "mCurrentFocus=null" with its launcher as mFocusedApp, and Aerial in front read as a FAIL (#1845).
+  w=$(printf '%s\n' "$d" | grep -m1 "mCurrentFocus=Window" | grep -oE ' [A-Za-z0-9_.]+/' | head -n1 | tr -d ' /')
   [ -n "$w" ] || w=$(printf '%s\n' "$d" | grep -m1 "mFocusedApp=" | grep -oE ' [A-Za-z0-9_.]+/' | head -n1 | tr -d ' /')
   printf '%s' "$w"
 }

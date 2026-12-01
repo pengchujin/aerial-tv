@@ -26,7 +26,7 @@ body:
     id: version
     attributes:
       label: Aerial 版本 / Aerial version
-      description: 控制中心最下面右边 / Bottom right of Control Center
+      description: 「控制中心 → 个性化」最下面「关于 Aerial」 / Control Center → Personalize → About Aerial at the bottom
       placeholder: Aerial 1.31-guard
     validations:
       required: true

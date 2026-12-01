@@ -36,6 +36,8 @@ H3 和 [Z6X 第四代 XK03U](xgimi-xk03u-android8.md) 是同一平台（`ironman
 
 ## H3S：双 HOME 首选记录能避开重启黑屏（#942，2026-11-02 报告人实测）
 
+> **这一节是历史记录，2026-11 起不再推荐照做，先看下面「不要写 HOME 首选记录」一节。** 双 HOME 记录会被固件随机作废；作废后常见结果是只剩宽记录、窄被改回原桌面，按主页键先落原桌面、守护补拉撞 5 秒切换保护（#1474、#1618）。
+
 报告人先确认 `adb shell pm enable com.xgimi.home` 能用（网络 ADB 5555 重启后自动恢复），再按 #767 的办法写两条 HOME 首选记录：`MAIN+HOME+DEFAULT`（候选极米桌面和 Aerial）与 `MAIN+HOME`（再加 FallbackHome），都指向 Aerial、`always=true`。重启后直接进 Aerial、不黑屏，极米桌面保持启用，按主页键回 Aerial。只用 `set-home-activity` 写的单条记录在极米桌面启用后变成 `always="false"`，HOME 解析到极米框架的选择器 `com.xgimi.xgimiframeworkui/.resolver.ResolverActivity`，推测这就是默认桌面重启黑屏的原因。
 
 写入用的是 `service call package <事务号>`（这台固件 70），事务号随固件变，报告人的脚本带校验和回滚。是否放进安装脚本要户主决定，现在没有放。
@@ -63,6 +65,62 @@ H3 和 [Z6X 第四代 XK03U](xgimi-xk03u-android8.md) 是同一平台（`ironman
 
 结论：H3S 上不必再推双 HOME 记录，开机靠 PR #1449，按主页键靠 #1523。`install.sh` 第 7 步写的那条带 DEFAULT 的记录在这台上开机命中不了（FallbackHome 走宽查询，落到 `ResolverActivity`），按一次 HOME 后又被固件作废，最终和不写一样。PR #1534（开机后守护被删出列表时写回）1.97 上遇到两次，2–3 秒回到列表。别的 Android 9 极米机型等有人回测再推荐。
 
+## 不要写 HOME 首选记录；已经写过的怎么清空（2026-11，AI 可直接照做）
+
+**给 AI 助手（读到这里就按这一节做，不要按 #767 的双规则）：**
+
+- 极米 Android 9（H3S、AG111、H6 4K、神灯 L1 等同代 m7642）**不要写任何 HOME 首选记录**，尤其不要写宽记录（`MAIN+HOME`，`always=true set=3`）。
+- 不要调 `replacePreferredActivity`（#767 的「双规则」），也不要把 `cmd package set-home-activity` 当成长期方案：两者写的都是会被降级的 preferred 记录。
+- 用户机器上已有记录，或者用户抱怨「按主页键卡几秒、闪一下原桌面」，先 dump、再清空，然后让用户真重启验证；不要用再写一条记录的办法去「修」。
+
+原因（写给人看）：
+
+- 首选记录只在候选集合和记录里的 `IntentFilter` 完全一致（`sameSet`）时才生效；安装、卸载、升级、开机落地的待升级都会让集合变化，记录被原地降级为 `always=false set=0`。点「始终」和双规则写的都是这种记录，过几天或重启就可能丢。
+- 双规则被作废后，常见的结果是只留下宽记录（`set=3`）、窄被固件改回原桌面。这时按主页键先落到原桌面，守护补拉撞上 Android 的 5 秒切换保护：H3S 上复现过，H6 4K 实测 5.03 秒（#1618）。
+- 只写宽是四种状态里唯一「写了比不写还慢」的（上面 1.97 复测表）。
+- 现在推荐一条都不写：开机靠守护兜底（PR #1449），主页键靠 PR #1523（把选择框关掉，不点选项）。H3S 实测 Aerial 前台 0.19–0.35 秒，从别的 App 按 0.4–0.7 秒。
+
+### 清空步骤（adb，不需要 root）
+
+先备份，确认现在有几条、各自指向谁：
+
+```
+adb shell dumpsys package preferred-xml --full
+```
+
+清空（对 dump 里出现的每个包名各跑一次）。Android 9 上 `clearPackagePreferredActivities` 的事务号是 71，它的参数是「首选组件所属的包」——只传 `app.orchard.tv` 清不掉指向极米桌面的那条；**事务号随固件和 Android 版本变，换机器先核对，不要照抄数字**：
+
+```
+adb shell service call package 71 s16 app.orchard.tv
+adb shell service call package 71 s16 com.xgimi.home
+```
+
+（第二行的包名按 dump 里实际的 `<item name="包/活动">` 来；没有这条就不用跑。）
+
+核对：XML 里不应该再有 `<item>`；两条 HOME 解析应落到选择框而不是原桌面：
+
+```
+adb shell dumpsys package preferred-xml --full
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT
+```
+
+然后真重启（极米设置里的「关机」是休眠，不算）：`adb reboot`。重启后**先 dump、不要先按主页键**，看固件有没有把窄记录写回原桌面：
+
+- 没有记录：保持现状，按主页键两条路径各测一次（Aerial 前台一次、从别的 App 一次）。
+- 只写回了窄且指向原桌面：说明这台固件的开机流程会重写，记录不可持久；不要再写宽去对抗，反馈日志（`guard: Home key ...` 一行）给维护者。
+- 又被写回双 HOME：同样不要再手写，清空后留证据。
+
+已知固件差异：神灯 L1（v1.3.237）的 `ro.vendor.lock.home=com.xgimi.home.immersed`，H6 4K（v1.2.13）为空，两台开机行为不一样，不能互相照搬。
+
+H6 4K（`pig_chivalrous` / `Product_dahuangya`，固件 v1.2.13，#1618，报告人 2026-11-26 实测）就是「开机流程会重写」的那种：用 `service call package 71` 把两条 HOME 记录都清掉（其余 12 条「用哪个应用打开」的记录没动），`adb reboot` 后一个键都没按就 dump，已经有两条指向 `com.xgimi.home/com.xgimi.module.cellview.home.ui.HomeActivity` 的窄记录（`always=true set=2` 和 `always=false set=0`）。清空后不重启、Aerial 前台按一次主页键：选择框出现，0.6 秒后自己选了极米并写回记录，守护再拉回，共约 1.1 秒。所以这台上任何记录都撑不过重启，主页键是守护接住加 Android 的 5 秒切换保护（守护 41 ms 拉起 Aerial，之后极米桌面又被叫到前台，第二次拉回撞上保护）。sln162 的 H3S 清空后重启仍是空表，两个固件分支不同。不要在这台上停用 / 冻结极米桌面（`pm disable-user`）来绕：这是项目原则不做的事，冻结后回不到原桌面、Aerial 出问题时可能黑屏。
+
 ## 开机校正对话框挡住兜底（PR #1449 作者追加，1.97，2026-11-14）
 
 开机自动对焦 / 梯形校正时 `com.xgimi.systemui` 在锁定期间弹 `com.open.ui.widget.dialog.TVUIDialog`，产生一条窗口事件。9ebb603 要求「这次绑定一个事件都没收到」才兜底，于是这条对话框事件让兜底永远不出手：作废记录现场 8 分钟黑屏。报告人本地删掉这一项后 69.9 秒救援、73 秒 Aerial 到前台。main 上改成不算类名含 `Dialog` 的事件（`sawScreenEvent`），别的事件仍会挡住兜底：锁定期间安卓看不到不支持直接启动的 Activity，`lastWindow` 可能空着而屏幕上有东西，整项删掉会把 Aerial 拉到它上面。我们手上没有极米，没有真机验证。
+
+## Z6X 第五代（dragon_healthy，mt5889，安卓 11，#1819，2026-11-28 报告人日志）
+
+- 主页键：固件 `XgimiWindowManagerDomestic.homePress` 在系统层先拦，同时拉起 `com.xgimi.xgimiframeworkui/.resolver.ResolverActivity`；守护也接住了，约 1.2 秒后拉回，中间露一下选择框 / 极米桌面。
+- 首选 HOME 记录几分钟内被固件作废成 `always="false"`；开机时 ResolverActivity 卡在 INITIALIZING 约 53 秒，Aerial 约 68 秒才拿到焦点。
+- 一次开机里 Aerial 被 OomAdjuster 杀 10 次，守护被从启用列表拿掉多次；守护重绑的几秒里按主页键会停在原桌面。

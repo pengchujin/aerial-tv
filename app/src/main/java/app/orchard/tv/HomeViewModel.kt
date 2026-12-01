@@ -56,18 +56,27 @@ private const val POLL_QUIET_MS = 400L
 
 sealed interface Overlay {
     data object None : Overlay
-    data class ControlCenter(val page: CcPage = CcPage.Main) : Overlay
+    data class ControlCenter(
+        val page: CcPage = CcPage.Main,
+        /** Return from Input settings to its row in the input list. */
+        val focusInputSettings: Boolean = false,
+        val focus: ControlCenterFocus = ControlCenterFocus.Default,
+    ) : Overlay
     /** [inFolder]: the menu was opened inside that folder, and closes back to it. */
     data class AppMenu(val key: String, val anchor: Rect, val inFolder: String? = null) : Overlay
     data class Folder(val id: String) : Overlay
     data object HiddenApps : Overlay
-    data object Wallpaper : Overlay
+    data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
     /** Setting up Kids and Elders mode (Restricted), from Personalize. */
     data object Kids : Overlay
 }
 
 enum class CcPage { Main, Inputs, InputSettings, Update, Setup }
+
+enum class ControlCenterFocus { Default, Personalize }
+
+enum class WallpaperFocus { Default, HiddenApps }
 
 /**
  * Tiles a cold start reads whole before showing Home (two rows and a half, as many as can show);
@@ -151,6 +160,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      * (MiTV-MFTR0, Android 14).
      */
     var homeBounce by mutableStateOf(false)
+
+    /**
+     * The screen is off with Home still resumed: some firmwares go to standby without pausing the
+     * activity. The wallpaper's film stops then, as it would in an app: a film without sound keeps
+     * time by elapsedRealtime, which counts the sleep, and after a night in standby it woke 15.9 h
+     * into a video of a few minutes and every frame was dropped as late (Hisense VIDAA_TV T963D4,
+     * Android 11, issue #1789, the reporter's log).
+     */
+    var screenOff by mutableStateOf(false)
 
     /** In front for the wallpaper's film: resumed, or only bouncing off Home (homeBounce). */
     val filmFront: Boolean get() = resumed || homeBounce

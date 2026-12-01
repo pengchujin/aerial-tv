@@ -8,6 +8,9 @@
 | 7T641（mt9633） | Android 13 | 冷启动约 60 秒黑屏：Aerial 早已画完，但 SurfaceFlinger 里它的窗口 `crop=[0,0,0,0]`；遥控器「播放」键在这台上发的是 Home，看视频时按到会被守护拉回 Aerial，然后又是 60 秒黑屏 | #321、#326 |
 | K3 / 7T634_P3H（mt9633 / mt9952） | Android 13 | **1.87 standard（120）复测显示正常**，记录到 HOME 方式重开、`window focus true`、输入焦点 `OK`；放行 Aerial 自启动和后台保留后，实体 Home 与音量减短按正常。HDMI 接入时，仅 Aerial 的系统重启测试仍停在 HDMI，见下方 K3 小节 | [#864](https://github.com/pengchujin/aerial-tv/issues/864)、[PR #1206](https://github.com/pengchujin/aerial-tv/pull/1206) |
 | 8R721_A6FP（titanite，RTD2885P） | Android 13 | 1.67-guard 首页先显示出来，约 30 秒后两次「没有焦点窗口」ANR，回到 `com.skyworth.officehomepage`，和 8R710 / 8R734 一样 | [#839](https://github.com/pengchujin/aerial-tv/issues/839) |
+| 8H651_F1P（Hi3751V660，Huanglong，酷开 CCOS） | Android 12 | 装上后屏幕上一直是酷开首页或黑屏：Aerial 窗口在 WMS 里「已绘制、可见」，自身日志有帧但 `focus false`；`SkyRMService_intercept` 在开机时拒掉 Aerial 的开机广播、守护和通知监听（`isSystemApp: false`）；酷开首页走私有的 `coocaa.intent.action.HOME` / `android.intent.category.HOME.CC`，role 改了也没用。报告人已卸载，没有 SurfaceFlinger 数据 | [#1684](https://github.com/pengchujin/aerial-tv/issues/1684) |
+| 7T633_A3F（mt9633） | Android 13 | guard 版黑屏、standard 能开；补授权后主页键回 Aerial，`filterHomeAlways` 后主页键不闪（按住音量只走一格）。重启后回酷开：2.17 诊断里开机广播在 +38 s、Aerial 是用户手动打开的，守护开机没起来，10 分钟内复活 3 次以上，按返回后 Aerial 也被停掉。已请报告人试 K3 的 `skyresource` 放行（见下），待回复。和 7T641 同平台 | [#1693](https://github.com/pengchujin/aerial-tv/issues/1693) |
+| 9S94_S9A（sky938，maserati） | Android 6 | 壁纸用航拍时首页黑屏，屏保也黑或卡住；换别的壁纸后航拍屏保正常。等日志 | [#1696](https://github.com/pengchujin/aerial-tv/issues/1696) |
 | 75A6E（8R710_A6E，Realtek RTD2885P） | Android 13 | standard 版是唯一的 HOME 候选，按主页键整机卡死；创维电视应用 `com.skyworth.tv` 一直占着输入焦点，Aerial 的窗口 `NOT_VISIBLE`、`focus false`，guard 版也一样。目前没有办法 | #365 |
 | 75A7D（8R134_A7D，Realtek RTD2885N） | Android 11，酷开 CCOS 9.0 | `TvInputManager` 一个信号源都没有；改为从 `com.skyworth.tv.sdk.provider` 读列表、用 `com.skyworth.tv` 的 `SkyTVMainActivity` 切换，报告人在真机上验证通过，接口见下（1.45 起用上） | #444 |
 | 酷开 8R710_P8F（同一机芯 titanite） | Android 13 | 只有诊断报告，现象待补，估计同 #365 | #358 |
@@ -128,6 +131,7 @@ Aerial 1.69 standard 版，固件 `TQ1A.230205.002 / eng.www-da.20260205.170347`
 - 70A9（7S70_A9，MStar m7221，Android 8，低内存）：`TvInputManager` 没有输入，信号源走 `com.skyworth.tv.sdk.provider`（查询必须带 projection，`displayName` 是实时的，HDMI 从 0 编号，AV、VOD 是 -1）；遥控器「信号源」键被固件截走，打开原桌面；待机唤醒先经过 `com.tianci.system/...WakeLockActivity` 10–12 秒再到 Aerial（#461）。
 - 7AA46_H5D、8A002_H5D（T963，Android 9）：Aerial 在前台、守护过滤按键时，音量键的抬起到不了守护，1.41–1.46 按一下音量就一直加到 100 或减到 0（#448 #451），1.47 修了（后来又出现，见下面「音量键连冲」）。把 Aerial 设为默认桌面（`cmd package set-home-activity`）后守护不过滤按键，音量正常，开机和主页键也正常（#449）。
 - 酷开 aigc 系（C10 投影仪 3H352_C10 Android 9 #487、P60 Android 11、7T863_N6E Android 10 #106）：主页键在 WindowManager 里变成创维热键广播，`com.tianci.system` 的 SLauncher 按组件拉起 `com.coocaa.aigc.home/.home.rootpage.HomeActivity`，不走 HOME 解析；这个桌面不声明任何 Home 类别。1.48 起守护把它算原桌面（未在真机验证）。7T863_N6E 上改 `persist.service.model.pkg/.cls`（加上 `homepage.*`）后主页键进 Aerial，但每次开机被固件写回。
+- 8R710_A6E（titanite，rtd2885p，Android 13，2.20，#1787，报告人的诊断）：standard 版能正常显示、有焦点（和上面 #365 那台不同）。这台显示的 AI 桌面是 `com.tianci.movieplatform/com.coocaa.aigc.home.home.rootpage.HomeActivity`（类在 movieplatform 包里，不在 `com.coocaa.aigc.home`），`persist.service.homepage.*` 没指向它，守护的原桌面名单里只有 movieplatform 的 MainActivity / HomePageActivity / ElderMainActivity，认不出它。2026-11-27 起 movieplatform 包里有这个类时也算原桌面（main，下个版本，没在真机验证）。
 - 8H57_H5（#981，报告人的 logcat 和 `ps`）：酷开屏保开始时（`sky.action.dream.startSkyDream`），`com.skyworth.android.skyRMService`（system 用户）强停 Aerial，守护跟着停，之后按主页键先到酷开桌面。App 这边拦不住；变通是关掉电视自己的屏保 / 名画，只用 Aerial 的屏保。
 - 8R145_P3DM（Android 11）：`SkyProcManager` 会强停「不可见的非系统应用」，从 Aerial 打开别的 App 后 Aerial 就被杀，这时按主页键先到酷开桌面，等复活约 20–30 秒才回 Aerial（#106 的日志）。目前没有办法。
 - 创维/酷开 Whaley 55D2UK（helios，MStar，Android 5.0.2，arm64）：standard 版能装能接管，原桌面 `com.helios.guide` priority 1，设不成默认桌面，靠守护（主页键约 4 秒、先闪原桌面）；信号源走微鲸的 `com.whaley.tv.tvplayer.ui/.RootActivity`；亮度 `screen_brightness` 可调（#457）。
@@ -206,3 +210,41 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 ## 8H57_H5（Hi3751V551，安卓 5.1.1，#1518）、8R720_P7F / 8R710_A6E（安卓 13，#1427）：Aerial 是默认桌面仍闪酷开桌面
 
 酷开固件按主页键照样直接启动自家桌面，守护事后拉回，约 0.2–0.5 秒。1.95 起 `filterHomeAlways` 在 Aerial 是默认桌面时也开过滤（#1462），可以试；代价是有的机型按住音量只走一格。开机：解锁后先等 1.5 秒（防止 CEC 切源被打断）再接管，加上冷启动约 3 秒。
+
+## 8R40_G20（RTD2852，安卓 8，#1626，2026-11-19）
+
+- 老年模式下主页键打开 `com.tianci.movieplatform/com.ccos.cooui.movieplatform.ElderMainActivity`，`persist.service.model.cls` 写的就是它（`homepage.cls` 仍是 `HomePageActivity`）。守护把它当原桌面（内置表 + `CoocaaHome.modeScreen`），没真机。
+- 报告人看到固件掉回自家桌面后把 Aerial 的守护从 `enabled_accessibility_services` 里清掉并强停 Aerial，复活没生效；等日志。
+- `set-home-activity` 报 cannot be home，固件用私有类别 `android.intent.category.HOME.CC`。
+
+## bigfish 平台的 `filterHomeAlways`（#1518）
+
+两台创维（8H57_H5 / Hi3751V551、8H26_M9 / Hi3751V553，都是酷开、安卓 5.1.1）上报告人实测：device profile `{"filterHomeAlways":true}` 后实体主页键直接回 Aerial、不闪酷开桌面，按住音量连续变化，重启后配置和效果都保留。这台固件会吞掉 ADB 注入的 `KEYCODE_HOME`（`CheckTid`），要用实体遥控器测。P7F 上有按住音量只走一格的代价，看来和机型有关。按型号内置还等户主定。
+
+## 6H70_M9S（50M9S，Hi3751V560 / bigfish，安卓 9，#1731，2026-11-22 报告人实测）
+
+- `resolve-activity` HOME 是 `No activity found`，home 栈空：酷开桌面不声明 HOME，由 `com.tianci.system` 直接启动；`set-home-activity` 给它报 `Component cannot be home`。
+- 开机首页属性 `persist.service.homepage.pkg/cls`（shell 能写），改成 Aerial 后 `com.tianci.system` 开机 30 秒内改回，4 次只成功 1 次。
+- **`set-home-activity app.orchard.tv/.MainActivity` 返回 Success，1 秒后固件强停、清数据并卸载了 Aerial**（`Force stopping app.orchard.tv ... clear data ... deletePackageX`）。报告人用别的包名做同样操作没被卸载，推测固件按包名有名单。所以这台**不要对 Aerial 做 set-home-activity / role**。
+- 报告人另装了第三方桌面当 HOME 再让 Aerial 守护接管，我们不推荐另装 App，这条路不进说明。
+- 2026-11-29 报告人停用锚点桌面后重测（2.16 / 2.21）：Aerial 成了 HOME，守护绑定，主页键 `Home key left to the system, Aerial being the default Home`，酷开 SLauncher 照样起 `com.ccos.cooui.movieplatform.MainActivity`，守护 0.46–0.93 秒拉回。和 8R720_A5FP（RTD2885P，安卓 13，#1836，同一个类，闪 0.2 秒）一样，是「Aerial 是默认桌面仍闪酷开桌面」那一类，`filterHomeAlways` 能挡住，按型号内置等户主定。
+- 同为酷开的 8R134_G7E（RTD2885N，安卓 11，#1729）没有这个问题：Aerial 是默认桌面、守护在跑，报的是开机不进 Aerial，等开机后的诊断。
+
+
+## 7T633_A3F（mt9633）：播放时被 SkyRMService 强停（#1693，2026-11-28 读报告人的 logcat）
+
+- `system_server` 里的 `SkyRMService_play`：某个 App 开始播放（`start player and start freeze mPlayTotalSwitch = true`，随便听、OK 影视等）时，按一张名单处理后台的 App，`app.orchard.tv` 是 `isPlayPlicy =kill`（`Force stopping app.orchard.tv ... from pid 795`），酷开桌面是 `freeze`。和 skyresource 的自启 / 后台保留表（Aerial 已是 `autoallow:1 backstrate:2`）不是一张表。名单从哪来、能不能改，还在问报告人。
+- 开机进 HDMI1：`settings global boot_start_tv_source=HDMI1`，电视设置里的「开机启动主页」没把它清掉。
+- 2026-11-29 报告人逐项试了电视设置的「开机启动」：HDMI1 / HDMI2 / 电视直播 / 视频 / 记忆分别写成 `HDMI1` / `HDMI2` / `VOD` / `AV` / `REMEMBER`；选「主页」**不改**这个值，留着上一次的。电视设置和 `settings list` 里都没有「播放时清理」之类的开关，播放时强停按固件限制处理。
+
+## 7S72_A4（MStar m7221，安卓 8，固件 022.008.220，2 GB 无 swap，#1845，2026-11-29 报告人实测）
+
+- 酷开 `SkyLowMem` 按「是不是第三方」决定杀谁（`isThirdApp app.orchard.tv, ret = true`），Aerial 在前台不杀，退到后台 10–15 秒就被 `forceStopPackage`，被杀时 `MemAvailable` 还有约 790 MB（`third.get.enablekillapp=true`、`persist.sys.lowmem=50`），是策略不是内存不够。酷开和 system 的包 `ret = false`，永不杀。
+- 守护跟着进程死；通知监听也同死，靠同步适配器约 30 秒一次复活，复活时用户在视频 App 里就留着（`re-enabled ... with com.ktcp.video in front; leaving it there`），回到酷开桌面后再拉回，所以主页键「失效」10–30 秒。`filterHomeAlways` 对这一类没用（按键时守护已经不在）；写 `persist.service.homepage.*` 这台的 `ccosservice` 不读。App 这边没有办法让固件不杀，按固件限制处理。
+- `dumpsys window` 有两段焦点，第一段 `mCurrentFocus=null`、`mFocusedApp` 是常驻的酷开桌面；`selftest.sh` 原来取第一行，误报 FAIL；main 上改成取 `mCurrentFocus=Window`（官网上的脚本发版部署后才更新）。
+
+## 7S77_M2（MStar M7221，安卓 8，固件 020.012.170，#1848，2026-11-29 报告人实测）：开机切到 HDMI 盒子
+
+- 开机先到 HDMI1 上的 IPTV 盒子：盒子开机发 CEC Active Source（0x82），固件 NVRAM 里的开机通道是 HDMI1（`getBootSelectSource=9`，只有 getter，不在 settings、不在 pcfg），冷启动约 12 秒后固件自己切到有信号的 HDMI（`START_HDMISINGAL_CHECK_DELAY=12000`）。关掉 CEC 总开关就不切，但盒子的遥控透传和电源联动一起没了。
+- Aerial 这边正常（默认桌面、守护、按主页键直接回）；守护开机故意不拉走 CEC 切过去的信号源（防止打断用户要看的输入）。「开机也强制回 Aerial」的开关诉求在 #1849，等户主定。
+

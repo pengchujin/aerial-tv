@@ -34,7 +34,7 @@ body:
     id: version
     attributes:
       label: Aerial 版本 / Aerial version
-      description: 控制中心最下面右边写的版本；装不上就写下载的文件名 / Bottom right of Control Center, or the APK you tried
+      description: 「控制中心 → 个性化」最下面「关于 Aerial」里的版本；装不上就写下载的文件名 / Control Center → Personalize → About Aerial at the bottom, or the APK you tried
       placeholder: Aerial 1.31-guard
   - type: textarea
     id: problem

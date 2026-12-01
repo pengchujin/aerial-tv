@@ -241,7 +241,7 @@ class ControlCenter(
         }
 
         // Brightness where Lite can set the panel's (Brightness), else the TV's own picture settings.
-        if (!OutputDevice.showsBrightness()) Unit
+        if (!OutputDevice.showsBrightness() || Brightness.hidden(context)) Unit
         else if (Brightness.level(context) != null) {
             val brightness = SliderRow(
                 context,
@@ -278,14 +278,7 @@ class ControlCenter(
             row(boot)
         }
 
-        // Whether Lite is the TV's Home, and the version.
-        val status = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.pxi(14f), 0, Ui.pxi(14f), 0) }
-        val home = isHome(context)
-        status.addView(Dot(context, if (home) Ui.GREEN else 0xFFFF9F0A.toInt()), LinearLayout.LayoutParams(Ui.pxi(7f), Ui.pxi(7f)))
-        status.addView(context.label(context.getString(if (home) R.string.cc_home_default else R.string.cc_home_not_default), 11f, 500, Ui.SECONDARY),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = Ui.pxi(8f) })
-        status.addView(context.label("Aerial Lite " + version(context), 11f, 500, Ui.TERTIARY))
-        col.add(status, top = 8f)
+        // Whether Lite is the TV's Home, and the version, are at the bottom of Personalize (#1606).
     }
 
     /** What the TV starts on: an app is chosen from its tile's menu; here it shows, and "nothing" clears it. */
@@ -570,16 +563,25 @@ class Personalize(
         }
         col.add(space(context, 10f))
         group {
-            choices(R.string.st_focus_style, string(if (LiteSettings.focusStyle == FocusStyle.HighContrast) R.string.st_focus_high_hint else R.string.st_focus_standard_hint),
+            choices(R.string.st_focus_style, null,
                 listOf(FocusStyle.HighContrast to R.string.st_focus_high, FocusStyle.Standard to R.string.st_focus_standard),
-                LiteSettings.focusStyle) { LiteSettings.chooseFocusStyle(it); onLayout() }
-            choices(R.string.st_sounds, string(if (LiteSettings.uiSounds == UiSounds.Tv) R.string.st_sounds_tv_hint else R.string.st_sounds_hint),
+                LiteSettings.focusStyle, hintOf = { string(if (it == FocusStyle.HighContrast) R.string.st_focus_high_hint else R.string.st_focus_standard_hint) },
+            ) { LiteSettings.chooseFocusStyle(it); onLayout() }
+            choices(R.string.st_sounds, null,
                 listOf(UiSounds.Tv to R.string.st_sounds_tv, UiSounds.Aerial to R.string.st_sounds_aerial, UiSounds.Off to R.string.st_off),
-                LiteSettings.uiSounds) { LiteSettings.chooseUiSounds(it); Sounds.prepare() }
-            choices(R.string.st_effects,
-                string(if (LiteSettings.effects == Effects.Auto && !(context as android.app.Activity).window.decorView.isHardwareAccelerated) R.string.st_effects_auto_lite_hint else R.string.st_effects_hint),
+                LiteSettings.uiSounds, hintOf = {
+                    when (it) {
+                        UiSounds.Tv -> string(R.string.st_sounds_tv_hint)
+                        UiSounds.Aerial -> string(R.string.st_sounds_hint)
+                        else -> null
+                    }
+                },
+            ) { LiteSettings.chooseUiSounds(it); Sounds.prepare() }
+            val software = !(context as android.app.Activity).window.decorView.isHardwareAccelerated
+            choices(R.string.st_effects, null,
                 listOf(Effects.Auto to R.string.st_effects_auto, Effects.Full to R.string.st_effects_full, Effects.Lite to R.string.st_effects_lite),
-                LiteSettings.effects) { LiteSettings.chooseEffects(it); onLayout() }
+                LiteSettings.effects, hintOf = { string(if (it == Effects.Auto && software) R.string.st_effects_auto_lite_hint else R.string.st_effects_hint) },
+            ) { LiteSettings.chooseEffects(it); onLayout() }
         }
 
         col.add(section(R.string.wp_screensaver), top = 22f)
@@ -590,14 +592,18 @@ class Personalize(
                 ScreensaverMode.Photos to R.string.ss_photos,
                 ScreensaverMode.Clock to R.string.ss_clock,
                 ScreensaverMode.Videos to R.string.ss_videos,
-            ).map { (m, label) -> Chip(context, string(label), { Wallpapers.screensaver == m }).apply { action = { Wallpapers.chooseScreensaver(m); refreshChips() } } }
+            )
+            val chips = kinds.map { (m, label) -> Chip(context, string(label), { Wallpapers.screensaver == m }).apply { action = { Wallpapers.chooseScreensaver(m); refreshChips() } } }
             val start = Chip(context, string(R.string.ss_start), { false }, Glyph.Play).apply { action = onSaverNow }
-            settingRow(R.string.ss_kind, when {
-                mode == ScreensaverMode.Videos -> string(R.string.ss_videos_hint)
-                Wallpapers.screensaverFollows -> string(R.string.ss_follow_hint)
+            // Each chip's own note (the chosen one's on "Start Now"), as in the full app (#1782).
+            fun kindHint(m: ScreensaverMode) = when {
+                m == ScreensaverMode.Videos -> string(R.string.ss_videos_hint)
+                m == mode && Wallpapers.screensaverFollows -> string(R.string.ss_follow_hint)
                 LiteSettings.backStartsScreensaver -> string(R.string.ss_back_hint)
                 else -> null
-            }, kinds + start)
+            }
+            settingRow(R.string.ss_kind, kindHint(mode), chips + start)
+            chips.forEachIndexed { i, chip -> hints[chip] = kindHint(kinds[i].first) to cardNoteView!! }
             // The clock screensaver is its clock, and the others show none.
             if (mode == ScreensaverMode.Aerial || mode == ScreensaverMode.Photos) choices(R.string.ss_show_time, string(R.string.ss_show_time_hint),
                 listOf(true to R.string.st_on, false to R.string.st_off), LiteSettings.screensaverClock) { LiteSettings.chooseScreensaverClock(it) }
@@ -614,7 +620,7 @@ class Personalize(
             settingRow(R.string.wp_weather_city, null, emptyList(), value = weatherValue())
         }
         col.add(space(context, 10f))
-        // The last row: one row says what it is; a title over it would only repeat it.
+        // One row says what it is; a title over it would only repeat it.
         group(string(R.string.st_pin_hint)) {
             choices(R.string.st_pin, null, listOf(false to R.string.st_pin_off, true to R.string.st_pin_on), LiteSettings.pinSet) { on ->
                 if (LiteSettings.pinSet != on) onPin(on)
@@ -625,6 +631,14 @@ class Personalize(
                 else -> R.string.kids_kind_elders
             }), { false }, Glyph.ChevronRight).apply { action = onKids }
             settingRow(R.string.st_kids, string(R.string.st_kids_hint), listOf(kids))
+        }
+
+        // About, last, as the full app (#1606): whether Lite is the TV's Home, and the version.
+        col.add(section(R.string.cc_about), top = 22f)
+        group(context.getString(R.string.cc_about_version, ControlCenter.version(context)) + " · Lite") {
+            val home = ControlCenter.isHome(context)
+            settingRow(if (home) R.string.cc_home_default else R.string.cc_home_not_default, null, emptyList(),
+                value = context.label("●", 14f, 500, if (home) Ui.GREEN else 0xFFFF9F0A.toInt()))
         }
     }
 
@@ -684,14 +698,18 @@ class Personalize(
         if (controls.isNotEmpty()) row(*controls.toTypedArray())
     }
 
-    /** A row of chips for one of a few values; [labels] are string ids or the text itself. */
-    private fun <T> choices(label: Int, hint: String?, labels: List<Pair<T, Any>>, current: T, choose: (T) -> Unit) {
+    /**
+     * A row of chips for one of a few values; [labels] are string ids or the text itself. With
+     * [hintOf], each chip shows its own value's note while focused (the full app's issue #1782).
+     */
+    private fun <T> choices(label: Int, hint: String?, labels: List<Pair<T, Any>>, current: T, hintOf: ((T) -> String?)? = null, choose: (T) -> Unit) {
         val chips = labels.map { (v, text) ->
             Chip(context, if (text is Int) string(text) else text.toString(), { current == v }).apply {
                 action = { if (current != v) { choose(v); refreshChips() } }
             }
         }
         settingRow(label, hint, chips)
+        if (hintOf != null) chips.forEachIndexed { i, chip -> hints[chip] = hintOf(labels[i].first) to cardNoteView!! }
     }
 
     /** Where the weather is for and what it is now; the city is set on the phone page. */
