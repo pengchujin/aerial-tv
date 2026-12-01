@@ -376,7 +376,7 @@ fun HomeScreen(
                 Wallpapers.picture(stillSaver, Wallpapers.screenW, Wallpapers.screenH)?.asImageBitmap()
             } ?: return@LaunchedEffect
             coroutineScope {
-                val pushing = if (reduced) null else launch { drawIn(saverPush) }
+                val pushing = if (reduced || AerialSettings.lite) null else launch { drawIn(saverPush) }
                 launch { saverReveal.animateTo(1f, tween(1800, easing = Motion.EaseInOut)) }
                 // Covered by the next photo: nothing of it shows, so it stops drawing.
                 snapshotFlow { stillCarry?.covered == true }.first { it }
