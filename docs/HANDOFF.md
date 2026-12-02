@@ -2,9 +2,13 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-02 发版）
+
+- **2.23（versionCode 176），Lite 1.45（47），2026-12-02 发布**（[v2.23](https://github.com/pengchujin/aerial-tv/releases/tag/v2.23)）：下面 12-02 巡检的 #1882 #1878 #1867 #1855 #1839 和 PR #1859 #1877；Lite 同步了 #1859。三个包签名 e089…6685，standard 单测 299 个、Lite lint 通过。两台装正式包回归：小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、8 个信号源逐个打开；TCL（`BUILD=1 install.sh guard`：adb 安装 `INSTALL_FAILED_VERIFICATION_FAILURE` 后自动走多屏互动，截图确认焦点在「同意」后确定，装完 speed）selftest 守护、主页键从浏览器 0.3 s（这次没有 11-30 那种装完后 5 s 的慢）、7 个信号源，两个 walleve 服务、AerialDream 屏保、开机进入两项、`APP_AUTO_START`、用量统计都不变。官网已部署：两个域名 `/download/version.txt`=v2.23，notes.json 第一条 2.23，三个 APK 字节数和 Release 一致（standard 3248376、guard 3248358、lite 1013635），官网 `selftest.sh` 是新版，`/diag/aerial-710.apk` 还在。#1882 #1878 #1867 #1855 #1839 贴了发布链接（`local/triage/release-2.23-posts.py`），issue 留着等确认。两台现在装的是正式包 2.23（176），**下次发版 versionCode ≥ 177，Lite ≥ 48**。
+
 ## 现状（2026-12-02）
 
-- **2026-12-02 全量巡检**（记录 `local/triage/2026-12-02-full.md`，回复 `replies-2026-12-02.py`，发出 `posted-2026-12-02.txt`，54 条）：352 issue / 75 PR，新 issue 30 个（#1855–#1884）、新 PR 2 个（#1859 #1877）、有新回复 14 个，逐个读过（含 #1775 black.txt、#1821 两份诊断、#1864 diag_volume、#1854 截图）。关了 27 个：#1842 用户解决，#1873 重复，#1861 #1863 #1868 进机型表，#1872 功能已有，#1871（改包名 + pm block）#1876（推 APK 装别的 App）和原则冲突，#1810 #1781 #1693 #1865 固件限制，#1881 实测报告，13 个十天没回音（#1630 #1631 #1663 #1667 #1669 #1670 #1553 #1629 #1656 #1661 #1668 #1681 #1683）。复查（`raw-2026-12-02b`）没有新的。改动（每个一个提交，**未发版**，已推到 main）：
+- **2026-12-02 全量巡检**（记录 `local/triage/2026-12-02-full.md`，回复 `replies-2026-12-02.py`，发出 `posted-2026-12-02.txt`，54 条）：352 issue / 75 PR，新 issue 30 个（#1855–#1884）、新 PR 2 个（#1859 #1877）、有新回复 14 个，逐个读过（含 #1775 black.txt、#1821 两份诊断、#1864 diag_volume、#1854 截图）。关了 27 个：#1842 用户解决，#1873 重复，#1861 #1863 #1868 进机型表，#1872 功能已有，#1871（改包名 + pm block）#1876（推 APK 装别的 App）和原则冲突，#1810 #1781 #1693 #1865 固件限制，#1881 实测报告，13 个十天没回音（#1630 #1631 #1663 #1667 #1669 #1670 #1553 #1629 #1656 #1661 #1668 #1681 #1683）。复查（`raw-2026-12-02b`）没有新的。改动（每个一个提交，已随 2.23 发布）：
   - **#1882 小米 MFTR0（安卓 11）接 Xbox 手柄，在 Aerial 首页按手柄键 system_server 卡死重启**（6fdfb4e）：#774 只管「别的 App 在前台」；小米输入栈上接着手柄就不过滤（`padHang`，同 `mouseHang`）。**没有手柄、我们的 MFTR0 是安卓 14，没真机复现**。
   - **#1878 TCL BeyondTV4（安卓 11，R51MT02）信号源不切**（0a23da2）：播放器读 `targetSource`（`HDMI1`/`DTV`/`AV1`），`tclIntent` 同时带上。我们的 TCL MT5879 回归 7 个信号源都切到对应口；BeyondTV4 没真机。
   - **#1867 极米 Halo 海外版每次启动 1 s 崩**（77e9c61）：`com.xgimi.gmpf.api.DisplayManager` 的 native 初始化在 SELinux 拒绝后空指针；只在装有 `com.xgimi.home` / `com.android.newsettings` 的 GMUI 固件上碰它（`SystemProbe.xgimiGmui`，`noteXgimiFirmware` 在 MainActivity 和 Brightness 里设）。没有极米，没真机验证。
