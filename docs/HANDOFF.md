@@ -15,7 +15,7 @@
 - 验证：standard 单测 299 个全过、Lite lint 通过；测试包 versionCode 175（versionName 2.22-test，**未提交**，已改回 174），三个包签名 e089…6685。小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、8 个信号源逐个打开；照片屏保进出录屏 362 帧、最暗 114.7、无黑帧；效果临时切「流畅」看 PR #1877：屏保 10 s 内 0 帧，切回「完整」604 帧（已改回 full）；应用列表 25 个正常加载（这台的电视商城本来就带 MAIN + LAUNCHER）。TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）selftest 守护、主页键从浏览器 0.3 s、7 个信号源截图都是对应的口（HDMI1 / HDMI2 / 电视 / AV），两个 walleve 服务、AerialDream 屏保、开机进入两项和 `APP_AUTO_START` 不变。
 - **TCL 系统屏保进入时有 8–10 s 只有时钟的黑底**：两次录屏都这样，Aerial 日志 `wallpaper film: no frame in time` / `failed (ERROR_CODE_TIMEOUT)`，dream 的 4K HEVC 解码器起来了但首帧慢（首页影片壁纸让出解码器那一下）。dream / 壁纸代码这轮没改（v2.22 以来只动了 Screensaver.kt 的照片屏保），所以不是这轮引入的；11-30 那次录屏没看到，原因没查，下次先在正式包上复现再看。
 - 测试环境：SDK adb 起的 5038 服务每条命令结束就退了，这次直接用 5037（`ADB_MDNS_AUTO_CONNECT=0`），两台都连得上。小米 MFTR0 现在 `keep_adb=false`（TVS.md 写的是 true，测试没动它）。另一个会话在改 `docs/devices/tcl-mt5879-cn.md`（#1772 那段）并在仓库根目录留了 `aerial-selftest-*`，没碰、没提交；本轮 selftest 都在 `/tmp` 下跑。
-- 测试时改过、已改回：小米的「效果」（full → lite → full）。两台现在装的是测试包 175，**下次发版 versionCode ≥ 176**（TCL 多屏互动要更大），Lite 这轮没改（PR #1859 动了 `lite/.../Apps.kt`，发版时 Lite 要加 1：≥ 47）。
+- 测试时改过、已改回：小米的「效果」（full → lite → full）。两台现在装的是测试包 175，**下次发版 versionCode ≥ 176**（TCL 多屏互动要更大），Lite 随 PR #1859 改了 `lite/.../Apps.kt`，发版时 Lite 也要加 1（≥ 47）。
 - 等回复：#1883 #1880 #1879 #1874 #1870 #1866 #1862 #1857 #1854 #1838 #1821 #1803 #1775 #1864 #1800，以及发版后 #1882 #1878 #1867 #1855 #1839 确认。等户主：酷开按型号内置 `filterHomeAlways`（#1731 #1836 #1546，#1731 报告人实测从 App 按主页键会困在酷开桌面 7–20 s）、#1849 / #1600 开机强制回 Aerial、#1786 海尔测试包。
 
 ## 现状（2026-11-30）
