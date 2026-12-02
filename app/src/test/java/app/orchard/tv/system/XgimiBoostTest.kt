@@ -17,6 +17,7 @@ class XgimiBoostTest {
         XgimiBoost::class.java.getDeclaredField("supported").also { it.isAccessible = true }.set(null, value)
     }
     @Before fun reset() {
+        SystemProbe.xgimiGmui = true
         supported(true)
         dm.lens = 1; dm.level = 10; dm.rejectModeChange = false
         dm.calls.clear()

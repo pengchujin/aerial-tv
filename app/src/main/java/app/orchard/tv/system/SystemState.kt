@@ -492,7 +492,25 @@ object SystemProbe {
     }
     private fun xgimiDisplayManagerClass(): Class<*>? = xgimiDisplayManagerClassOnce
 
+    /**
+     * Whether this is XGIMI's Chinese GMUI firmware, where a plain app may reach the light-engine
+     * HAL (Z7X on GMUI 6.11, `pig_chivalrous` on GMUI 9). The overseas Android TV firmware of the
+     * Halo (Amlogic tl1, Android 9) ships the same com.xgimi.api.jar, but SELinux denies an app the
+     * HAL and DisplayManager's native setup dereferences the missing service: a SIGSEGV no
+     * runCatching can catch, one second into every start of Aerial (issue #1867, the reporter's
+     * tombstone). That firmware has neither of GMUI's own packages. Null until a context told.
+     */
+    @Volatile internal var xgimiGmui: Boolean? = null
+    private val XGIMI_GMUI_PACKAGES = listOf("com.xgimi.home", "com.android.newsettings")
+
+    /** Looks once whether this is GMUI; see [xgimiGmui]. Called where a context is at hand. */
+    fun noteXgimiFirmware(context: Context) {
+        if (xgimiGmui != null) return
+        xgimiGmui = XGIMI_GMUI_PACKAGES.any { isInstalled(context, it) }
+    }
+
     internal fun xgimiDisplayManager(): Any? {
+        if (xgimiGmui != true) return null
         val c = xgimiDisplayManagerClass() ?: return null
         return runCatching { c.getMethod("getInstance").invoke(null) }.getOrNull()
             ?: runCatching { c.getDeclaredConstructor().also { it.isAccessible = true }.newInstance() }.getOrNull()

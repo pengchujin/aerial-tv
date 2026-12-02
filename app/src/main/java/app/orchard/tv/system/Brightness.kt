@@ -112,6 +112,7 @@ object Brightness {
     fun level(context: Context): Float? = level(context, probeSkyworth = true)
 
     private fun level(context: Context, probeSkyworth: Boolean): Float? {
+        SystemProbe.noteXgimiFirmware(context)
         // FengOS projectors: never read or write it (SystemProbe.hidesBrightness, issue #1668).
         if (SystemProbe.hidesBrightness(context)) return null
         // Hisense laser: the light source's own level, which screen_brightness does not touch.
@@ -184,6 +185,7 @@ object Brightness {
      */
     fun adjust(context: Context, direction: Int): Float? {
         if (SystemProbe.hidesBrightness(context)) return null
+        SystemProbe.noteXgimiFirmware(context)
         // Hisense laser: 11 notches of the TV's own level, not the 5% steps below — 5% would land
         // on the same notch twice and the row would seem to stick. The notch asked for is reported
         // rather than read back: the write goes through the picture service, so the row moves with
