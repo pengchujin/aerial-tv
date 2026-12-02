@@ -1540,6 +1540,12 @@ class HomeGuardService : AccessibilityService() {
         // first MotionEvent threw in system_server 0.5 s after it connected (issue #1109, the
         // reporter's crash log; 1.75, which stopped filtering for any mouse, never did).
         val mouseHang = mouseAttached && (xiaomiInput || mouseDownedSystem(this))
+        // A gamepad on Xiaomi's input stack hangs it with Aerial itself in front too, not only in a
+        // game: MiTV-MFTR0 (Android 11, OS2.0.23) with an Xbox Wireless Controller over Bluetooth,
+        // any button pressed on Aerial's Home, and the watchdog restarted the TV with #774's stack
+        // (issue #1882: five dropbox records; neverFilterKeys stopped it). As with a mouse, Home then
+        // goes to the system and the guard brings Aerial back from PatchWall.
+        val padHang = gamepadAttached && xiaomiInput
         // A Home press taken in Aerial stays taken until its key comes up, wherever Aerial went
         // meanwhile: held, it opens the recent apps, and on TCL T966D5 (Android 14, issue #1402,
         // the reporter's 1.89 log) that is the launcher's MainActivity, so Aerial paused, the filter
@@ -1552,14 +1558,14 @@ class HomeGuardService : AccessibilityService() {
         // SHIELD, Android 11, issue #1798: the reporter's logcat, "stopped filtering keys" 16 ms
         // before WindowManager saw the key up). The hold ends with the key, as a press is short.
         val padGameNow = padGame && !homeStillDown
-        val wanted = !keysPassThrough && !screenOff && !padGameNow && !mouseHang &&
+        val wanted = !keysPassThrough && !screenOff && !padGameNow && !mouseHang && !padHang &&
             (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R || aerialInFront || always || homeStillDown)
         // A profile asking for the filter has it with Aerial the default Home too. Coocaa firmware
         // starts its own launcher on Home through a category of its own whatever Home resolves
         // to, and on 8R39_K5C (Android 8) filterHomeAlways written over ADB changed nothing, a
         // held volume key still repeating, so the filter never came on (issue #1462).
         val homeWanted = wanted && (!isDefaultHome() || defaultHomeNeedsHomeFilter || always)
-        val cecWanted = !screenOff && !mouseHang && CecHome.active(this, lastWindow?.first)
+        val cecWanted = !screenOff && !mouseHang && !padHang && CecHome.active(this, lastWindow?.first)
         filteringForCecOnly = cecWanted && !homeWanted
         var want = if (homeWanted || cecWanted) info.flags or flag else info.flags and flag.inv()
         if (GuardSetup.isUserUnlocked(this) && DeviceProfile.current(this).neverFilterKeys) want = want and flag.inv()
