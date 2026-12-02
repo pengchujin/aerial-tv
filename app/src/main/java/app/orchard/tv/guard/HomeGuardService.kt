@@ -1279,14 +1279,24 @@ class HomeGuardService : AccessibilityService() {
      * the guard answered with Aerial's Home, so the app stayed shut (2026-11-08, on the owner's TV).
      * Only an open this recent, which nothing but a wake or a boot makes.
      */
-    private fun bootTargetCovered(): Boolean =
-        hasBootSource() &&
-            SystemClock.uptimeMillis() - homePressedAt >= HOME_LEFT_MS &&
-            !BootOpen.homeKeyWithin(this, HOME_LEFT_MS) &&
-            BootOpen.openedWithin(
-                this,
-                if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) BOOT_TARGET_COVER_MS else WAKE_TARGET_COVER_MS,
-            )
+    private fun bootTargetCovered(): Boolean {
+        if (!hasBootSource() || SystemClock.uptimeMillis() - homePressedAt < HOME_LEFT_MS || BootOpen.homeKeyWithin(this, HOME_LEFT_MS)) return false
+        if (!BootOpen.openedWithin(this, if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) BOOT_TARGET_COVER_MS else WAKE_TARGET_COVER_MS)) return false
+        val (openedAt, reopen) = BootOpen.lastOpen(this) ?: return false
+        // Once per open, and not after a key: the firmware's cover comes on its own, while a viewer
+        // who pressed Back in the target left it. Coocaa 8A001_J3 (Android 9, issue #1855): Back
+        // from 凤凰秀 uncovered the stock launcher and the guard opened 凤凰秀 again, round and round.
+        // Up to Android 11 the filter sees every key; later the once-only rule is what stops it.
+        if (reopen) {
+            DiagLog.i("guard: stock launcher after what the TV starts on was opened again already; not again")
+            return false
+        }
+        if (keyAtElapsed > openedAt) {
+            DiagLog.i("guard: stock launcher after a key in what the TV starts on; the viewer left it")
+            return false
+        }
+        return true
+    }
 
     /**
      * A preinstalled app the firmware starts by itself after a boot, over Aerial: 蓝光影院 on Haier
@@ -1298,6 +1308,9 @@ class HomeGuardService : AccessibilityService() {
         pkg in FIRMWARE_BOOT_APPS && SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && !keySeen
 
     private var keySeen = false
+
+    /** elapsedRealtime of the last key the filter saw, for bootTargetCovered. */
+    private var keyAtElapsed = Long.MIN_VALUE
 
     private fun justUpdated(): Boolean = runCatching {
         System.currentTimeMillis() - packageManager.getPackageInfo(packageName, 0).lastUpdateTime < 2 * 60_000
@@ -1692,6 +1705,7 @@ class HomeGuardService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         keySeen = true
+        if (event.keyCode !in VOLUME_KEYS) keyAtElapsed = SystemClock.elapsedRealtime()
         if (!GuardSetup.isUserUnlocked(this)) return false
         if (event.keyCode in VOLUME_KEYS) {
             return if (filteringForCecOnly || (isDefaultHome() && defaultHomeNeedsHomeFilter)) {
