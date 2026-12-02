@@ -44,9 +44,9 @@ enum class UiSounds(val key: String) {
 /**
  * How much of the interface's light and motion to draw. Full is the glass panels, a focused tile's
  * sheen, parallax and shadow, and the panel's highest refresh rate. Lite draws the panels in plain
- * dark glass (no offscreen layer per frame), a focused tile without sheen, parallax or shadow, and
- * stays at 60 Hz: for TVs whose GPU cannot keep up (issues #232, #354). Auto is Lite on a low-end
- * TV (DeviceClass) and Full elsewhere.
+ * dark glass (no offscreen layer per frame), a focused tile without sheen, parallax or shadow,
+ * skips the photo screensaver's continuous Ken Burns motion, and stays at 60 Hz: for TVs whose GPU
+ * cannot keep up (issues #232, #354). Auto is Lite on a low-end TV (DeviceClass) and Full elsewhere.
  */
 enum class Effects(val key: String) {
     Auto("auto"), Full("full"), Lite("lite");
