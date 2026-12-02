@@ -2,6 +2,22 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-02）
+
+- **2026-12-02 全量巡检**（记录 `local/triage/2026-12-02-full.md`，回复 `replies-2026-12-02.py`，发出 `posted-2026-12-02.txt`，54 条）：352 issue / 75 PR，新 issue 30 个（#1855–#1884）、新 PR 2 个（#1859 #1877）、有新回复 14 个，逐个读过（含 #1775 black.txt、#1821 两份诊断、#1864 diag_volume、#1854 截图）。关了 27 个：#1842 用户解决，#1873 重复，#1861 #1863 #1868 进机型表，#1872 功能已有，#1871（改包名 + pm block）#1876（推 APK 装别的 App）和原则冲突，#1810 #1781 #1693 #1865 固件限制，#1881 实测报告，13 个十天没回音（#1630 #1631 #1663 #1667 #1669 #1670 #1553 #1629 #1656 #1661 #1668 #1681 #1683）。复查（`raw-2026-12-02b`）没有新的。改动（每个一个提交，**未发版**，已推到 main）：
+  - **#1882 小米 MFTR0（安卓 11）接 Xbox 手柄，在 Aerial 首页按手柄键 system_server 卡死重启**（6fdfb4e）：#774 只管「别的 App 在前台」；小米输入栈上接着手柄就不过滤（`padHang`，同 `mouseHang`）。**没有手柄、我们的 MFTR0 是安卓 14，没真机复现**。
+  - **#1878 TCL BeyondTV4（安卓 11，R51MT02）信号源不切**（0a23da2）：播放器读 `targetSource`（`HDMI1`/`DTV`/`AV1`），`tclIntent` 同时带上。我们的 TCL MT5879 回归 7 个信号源都切到对应口；BeyondTV4 没真机。
+  - **#1867 极米 Halo 海外版每次启动 1 s 崩**（77e9c61）：`com.xgimi.gmpf.api.DisplayManager` 的 native 初始化在 SELinux 拒绝后空指针；只在装有 `com.xgimi.home` / `com.android.newsettings` 的 GMUI 固件上碰它（`SystemProbe.xgimiGmui`，`noteXgimiFirmware` 在 MainActivity 和 Brightness 里设）。没有极米，没真机验证。
+  - **#1855 酷开 8A001_J3 开机 App 被反复打开**（b251ef2）：`bootTargetCovered` 一次打开最多补开一次，打开后见过按键不补开。单测 `BootOpenReopenTest`；没真机复现。
+  - **#1839 TCL V751 `guard_off_in_standby` 唤醒停在 TCL 桌面**（2fca37e）：守护为待机退出时记下首页是否在前台（`steppedOutFromHome`），唤醒加回后不走「留着」那条。真待机远程唤醒不了，**没真机验证**。报告人的第二贴（遥控器真按待机时 SCREEN_OFF 那段没跑到、守护没退出）没改，已请他看待机时进程状态。
+  - PR：合 #1859（MFFU0 电视商城进 `UNLISTED_ENTRIES`，Lite 同步）、#1877（流畅效果下照片屏保不做 Ken Burns；Lite 版本来就这样，不用移植）。
+  - 文档（5e1ce14 等）：README 中英加 TX9S / S905L3A 盒子、极米 H6 高亮定焦版、极米 Halo；skyworth-coocaa.md 加 7T647_A4H（`secure reject_install_apps` 里写着 Aerial、开机广播不投递、后台 10 s 被清）、飞利浦 8S89A（开机停在信号源页）、8A001_J3；新建 `xgimi-halo.md`、`tcl-beyondtv4.md`；ARCHITECTURE 记 #1882 #1855 #1839。
+- 验证：standard 单测 299 个全过、Lite lint 通过；测试包 versionCode 175（versionName 2.22-test，**未提交**，已改回 174），三个包签名 e089…6685。小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、8 个信号源逐个打开；照片屏保进出录屏 362 帧、最暗 114.7、无黑帧；效果临时切「流畅」看 PR #1877：屏保 10 s 内 0 帧，切回「完整」604 帧（已改回 full）；应用列表 25 个正常加载（这台的电视商城本来就带 MAIN + LAUNCHER）。TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）selftest 守护、主页键从浏览器 0.3 s、7 个信号源截图都是对应的口（HDMI1 / HDMI2 / 电视 / AV），两个 walleve 服务、AerialDream 屏保、开机进入两项和 `APP_AUTO_START` 不变。
+- **TCL 系统屏保进入时有 8–10 s 只有时钟的黑底**：两次录屏都这样，Aerial 日志 `wallpaper film: no frame in time` / `failed (ERROR_CODE_TIMEOUT)`，dream 的 4K HEVC 解码器起来了但首帧慢（首页影片壁纸让出解码器那一下）。dream / 壁纸代码这轮没改（v2.22 以来只动了 Screensaver.kt 的照片屏保），所以不是这轮引入的；11-30 那次录屏没看到，原因没查，下次先在正式包上复现再看。
+- 测试环境：SDK adb 起的 5038 服务每条命令结束就退了，这次直接用 5037（`ADB_MDNS_AUTO_CONNECT=0`），两台都连得上。小米 MFTR0 现在 `keep_adb=false`（TVS.md 写的是 true，测试没动它）。另一个会话在改 `docs/devices/tcl-mt5879-cn.md`（#1772 那段）并在仓库根目录留了 `aerial-selftest-*`，没碰、没提交；本轮 selftest 都在 `/tmp` 下跑。
+- 测试时改过、已改回：小米的「效果」（full → lite → full）。两台现在装的是测试包 175，**下次发版 versionCode ≥ 176**（TCL 多屏互动要更大），Lite 这轮没改（PR #1859 动了 `lite/.../Apps.kt`，发版时 Lite 要加 1：≥ 47）。
+- 等回复：#1883 #1880 #1879 #1874 #1870 #1866 #1862 #1857 #1854 #1838 #1821 #1803 #1775 #1864 #1800，以及发版后 #1882 #1878 #1867 #1855 #1839 确认。等户主：酷开按型号内置 `filterHomeAlways`（#1731 #1836 #1546，#1731 报告人实测从 App 按主页键会困在酷开桌面 7–20 s）、#1849 / #1600 开机强制回 Aerial、#1786 海尔测试包。
+
 ## 现状（2026-11-30）
 
 - **2.22（versionCode 174），Lite 1.44（46），2026-11-30 发布**（[v2.22](https://github.com/pengchujin/aerial-tv/releases/tag/v2.22)）：下面 11-30 的 #1798 #1845 和 11-28 的 #1826 #1829 #1821 #1799；Lite 同步了 #1826 #1829。三个包签名 e089…6685，standard 单测 292 个、Lite lint 通过。两台装正式包回归：小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.5 s、8 个信号源；TCL（`install.sh guard`：adb 安装 `INSTALL_FAILED_VERIFICATION_FAILURE` 后自动走多屏互动，截图确认焦点在「同意」后确定，compile speed）selftest 守护、7 个信号源，两个 walleve 服务、AerialDream 屏保、开机进入和 `APP_AUTO_START` 不变。**TCL 主页键装完后连续三次 4.6–5.3 s**（1.97、2.11 记过的「install.sh 之后慢」，这次不止第一次）；在无障碍列表里把守护摘掉再加回（原值写回，walleve 两项不动）后 0.2 s。同一份代码的 173 测试包用 `tcast-push.py` 装是 0.2 s，所以不是 #1798 的改动造成的，原因仍没找到。官网已部署：两个域名 `/download/version.txt`=v2.22，notes.json 第一条 2.22，三个 APK 字节数和 Release 一致（standard 3247823、guard 3247704、lite 1013585），官网 `selftest.sh` 是新版，`/diag/aerial-710.apk` 还在。#1798 #1845 #1826 #1829 #1821 #1799 贴了发布链接（`local/triage/release-2.22-posts.py`），issue 留着等确认。两台现在装的是正式包 2.22（174），**下次发版 versionCode ≥ 175，Lite ≥ 47**。
