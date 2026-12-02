@@ -87,6 +87,11 @@ object GuardSetup {
     private const val KEY_SCREENSAVER_SWITCHED_OFF = "screensaver_switched_off"
     private const val KEY_SCREENSAVER_ENABLED = "screensaver_enabled"
     private const val KEY_OFF_IN_STANDBY = "guard_off_in_standby"
+    private const val KEY_STEPPED_OUT_AT = "stepped_out_at"
+    private const val KEY_STEPPED_OUT_BOOT = "stepped_out_boot"
+    private const val KEY_STEPPED_OUT_BOOT_ID = "stepped_out_boot_id"
+    private const val KEY_STEPPED_OUT_FROM_HOME = "stepped_out_from_home"
+    private const val STEP_OUT_HOME_SLACK_MS = 5_000L
 
     /**
      * Opt-in, over ADB (ConfigReceiver): Home Guard takes itself out of the accessibility list when
@@ -139,6 +144,18 @@ object GuardSetup {
     /** Called by the guard at SCREEN_OFF: takes it out of the list and waits for the screen. */
     fun stepOutForStandby(service: android.accessibilityservice.AccessibilityService) {
         Log.i(TAG, "screen off; taking Home Guard out for standby")
+        // Whether Aerial's Home was what the viewer left for standby: it pauses as the screen goes
+        // off, a second or so before this (TCL tcl_mt5879_cn V751, issue #1839: onPause 1.1 s
+        // before). See steppedOutFromHome.
+        if (isUserUnlocked(service)) {
+            val left = homeLeftAt(service)
+            val fromHome = wasHomeInFront(service) || (left != null && SystemClock.elapsedRealtime() - left < STEP_OUT_HOME_SLACK_MS)
+            service.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_STEPPED_OUT_AT, SystemClock.elapsedRealtime())
+                .putLong(KEY_STEPPED_OUT_BOOT, System.currentTimeMillis() - SystemClock.elapsedRealtime())
+                .putString(KEY_STEPPED_OUT_BOOT_ID, app.orchard.tv.system.BootOpen.BOOT_ID)
+                .putBoolean(KEY_STEPPED_OUT_FROM_HOME, fromHome).commit()
+        }
         watchScreenOn(service)
         // disableSelf has the system drop the service from the list and unbind it at once.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && runCatching { service.disableSelf() }.isSuccess) return
@@ -150,6 +167,22 @@ object GuardSetup {
                 .split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it)?.flattenToString() != me }
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.joinToString(":"))
         }.onFailure { Log.w(TAG, "could not take Home Guard out", it) }
+    }
+
+    /**
+     * The guard took itself out for this boot's last standby with Aerial's Home what the viewer
+     * left, and Home has not been in front since: whatever the wake shows is the firmware's, not an
+     * app the viewer chose. On TCL tcl_mt5879_cn V751 with guard_off_in_standby and no usage stats,
+     * the guard put back at the wake took the unknown front for an app left open when Aerial died
+     * and stayed on the TCL launcher (issue #1839, the reporter's report and A/B with usage stats).
+     */
+    fun steppedOutFromHome(context: Context): Boolean {
+        if (!isUserUnlocked(context)) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = prefs.getLong(KEY_STEPPED_OUT_AT, -1L)
+        if (!thisBoot(prefs, at, KEY_STEPPED_OUT_BOOT, KEY_STEPPED_OUT_BOOT_ID) || !prefs.getBoolean(KEY_STEPPED_OUT_FROM_HOME, false)) return false
+        val left = homeLeftAt(context) ?: return false
+        return left <= at
     }
 
     /**
