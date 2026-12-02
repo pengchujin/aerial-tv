@@ -298,6 +298,8 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 极米 | Z7X、m7642 | Android 9 | ✅ Z7X 要用第三方工具打开 ADB（[笔记](docs/devices/xgimi-z7x.md)） |
 | 极米 | 神灯 L1（m7642，pig_chivalrous） | Android 9 | ✅ 默认桌面开机后会丢，报告人的双规则办法见[笔记](docs/devices/xgimi-z7x.md)（[#767](https://github.com/pengchujin/aerial-tv/issues/767)） |
 | 极米 | H3S、AG111（Product_ym01，m7642，pig_chivalrous） | Android 9 | ✅ H3S：全新装 Aerial 即可，1.97 起已适配，不用再设双规则；已经设过的，把 HOME 首选记录清空（宽窄都不写，步骤见 [docs/devices/xgimi-h3.md](docs/devices/xgimi-h3.md)）后重启最稳。原因：双 HOME 记录会被固件作废，作废后按主页键落到极米的选择框，没有 [#1523](https://github.com/pengchujin/aerial-tv/pull/1523) 就要卡安卓的 5 秒切换保护、中途闪一下原桌面。现在开机靠守护兜底（[#1449](https://github.com/pengchujin/aerial-tv/pull/1449)）、主页键靠 #1523，Aerial 前台 0.19–0.35 秒（[#1474](https://github.com/pengchujin/aerial-tv/issues/1474) 复测）。AG111 未复测 |
+| 极米 | H6 高亮定焦版（pig_chivalrous，m7642） | Android 9 | ✅ 冷开机先黑约 2 秒、再出极米的桌面选择框约 2 秒，之后进 Aerial（[#1868](https://github.com/pengchujin/aerial-tv/issues/1868)） |
+| 极米 | Halo 海外版（Android TV，Amlogic tl1） | Android 9 | ⚠️ 2.22 及以前每次打开 1 秒就崩（极米亮度接口在这台固件上 native 崩溃），main 上已改、下个版本发布；Aerial Lite 可用（[#1867](https://github.com/pengchujin/aerial-tv/issues/1867)） |
 | 极米 | H5（AG122，m7642，pig_chivalrous，固件 xgimi02292304） | Android 9 | ⚠️ 用安装命令装完后重启会黑屏（默认桌面记录被固件丢掉、开机卡住），ADB 打开一次极米桌面能恢复；报告人只留不带 DEFAULT 的规则加守护能开机进 Aerial（[笔记](docs/devices/xgimi-z7x.md)、[#1357](https://github.com/pengchujin/aerial-tv/issues/1357)） |
 | 极米 | Z6X 第四代（XK03U / ironman / m7221） | Android 8 | ⚠️ HDMI1 列表与切换已实测，未测视频输出；2GB 机型后台约 15–45 秒被杀、开机默认桌面被改回极米（[笔记](docs/devices/xgimi-xk03u-android8.md)） |
 | 极米 | H3、m7221 | Android 8 | ✅ 要用第三方工具打开 ADB；开机和屏保与 Z7X 一致（[笔记](docs/devices/xgimi-h3.md)） |
@@ -317,6 +319,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 东芝 | 55U3800C（tsbU6800C，MStar m7221） | Android 8 | ✅ guard 版，全部正常；USB 调试授权框不弹时整机重启一次再开 ADB（[#1687](https://github.com/pengchujin/aerial-tv/issues/1687)） |
 | 志影 / 喜瑞 | HS350 投影仪（海思，YunOS） | Android 9 | ⚠️ 固件强停退到后台的第三方 App，从别的 App 按主页键要 10–30 秒才回 Aerial；不是用安装脚本装的要补两条授权（[#853](https://github.com/pengchujin/aerial-tv/issues/853)） |
 | 其他盒子 | CM311-1（改版 ATV）、PPTV K55U27、HK1 Box（S905X3） | Android 9 | ✅ HK1 Box 设成默认桌面即可（[#838](https://github.com/pengchujin/aerial-tv/issues/838)） |
+| 其他盒子 | TX9S（Amlogic）、S905L3A（移动魔百盒刷机） | Android 9 / 11 | ✅ 设成默认桌面即可；用安装命令装才有守护的复活授权（[#1861](https://github.com/pengchujin/aerial-tv/issues/1861)、[#1863](https://github.com/pengchujin/aerial-tv/issues/1863)） |
 | 斐讯 | T1 盒子（S912） | Android 7.1.2 | ✅ 第一排往下进全部 App 时有点卡，可在 个性化 → 效果 选「流畅」（[#876](https://github.com/pengchujin/aerial-tv/issues/876)） |
 
 - **Android 4.0–4.4**：用 [Aerial Lite](#lite)（第一版，测试版）。

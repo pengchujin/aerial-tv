@@ -248,3 +248,18 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 开机先到 HDMI1 上的 IPTV 盒子：盒子开机发 CEC Active Source（0x82），固件 NVRAM 里的开机通道是 HDMI1（`getBootSelectSource=9`，只有 getter，不在 settings、不在 pcfg），冷启动约 12 秒后固件自己切到有信号的 HDMI（`START_HDMISINGAL_CHECK_DELAY=12000`）。关掉 CEC 总开关就不切，但盒子的遥控透传和电源联动一起没了。
 - Aerial 这边正常（默认桌面、守护、按主页键直接回）；守护开机故意不拉走 CEC 切过去的信号源（防止打断用户要看的输入）。「开机也强制回 Aerial」的开关诉求在 #1849，等户主定。
 
+
+## 7T647_A4H（65A4H，mt5873，安卓 13，酷开 10.02.260702，#1874，2026-12-01 报告人实测）
+
+- `adb install` 报 `INSTALL_FAILED_USER_RESTRICTED`：`settings get secure reject_install_apps` 是 `[{"apkName":"Aerial","apkPkg":"app.orchard.tv"}]`，酷开按名单拒装 Aerial（`CoocaaOsManager: op_source=blacklist`）。`global` 下的同名键是 `[]`，不起作用。报告人清掉 secure 那一项后装上。名单是谁、什么时候写进去的不知道。
+- 冷开机 `BOOT_COMPLETED` 长时间卡在 `curBroadcast`，`LOCKED_BOOT_COMPLETED` 队列里有 Aerial 的 `BootReceiver` 但一直没投递，69 秒内 Aerial 进程没起来；从 Aerial 打开一个 App，约 10 秒后进程被清掉，守护（同一进程）跟着没了，按返回 / 主页都停在酷开桌面。`deviceidle whitelist`、`RUN_ANY_IN_BACKGROUND allow` 都挡不住。和 7S72_A4 的 SkyLowMem 一类，App 这边没有办法。
+- 酷开自带屏保 `com.coocaa.screensaver` 会盖在 Aerial 上面，报告人 `pm disable-user` 后不再回酷开桌面（停用系统应用是户主自己的选择，我们不建议）。
+
+## 飞利浦 8S89A_P7194（酷开 sky648_8s89A，安卓 6.0，846 MB，#1870，2026-12-01 报告人实测）
+
+- 开机第一屏是 `com.tianci.tv/.SkyLauncher`（信号源播放页），180 秒内没变过；Aerial 进程在、守护绑定、首选 HOME 是 Aerial（关掉守护后系统弹选择框选「始终」，重启后还在）。开机不经过 HOME，Aerial 开机时也不拉走信号源（不打断要看输入的人），所以停在那里，按一次主页键进 Aerial。
+- `setprop persist.service.homepage.pkg/cls` 被固件改回 `com.tianci.movieplatform`。待机时整机断网。
+
+## 8A001_J3（t5fl，安卓 9，#1855，2026-11-30 报告人 logcat）
+
+- 设了「开机时打开」（凤凰秀）后，从凤凰秀按返回，露出的是酷开桌面（Aerial 之前被 `Force stopping app.orchard.tv ... from pid 3627` 停过），守护把它当成「原桌面盖住了开机 App」又打开一次，一分钟里四次。main 上改成一次打开最多补开一次、开之后按过键就不补（`bootTargetCovered`），没在这台验证。
