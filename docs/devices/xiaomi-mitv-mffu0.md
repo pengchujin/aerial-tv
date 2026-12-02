@@ -92,3 +92,11 @@ Home Guard is running. Press Home on the remote.
 - Android 14，OS3.0.109.0.UFFAMN。`/sys/class/backlight` 是空的；`global picture_backlight` 一直是 100、改它背光不动。
 - 小米自己的「显示器模式」面板（`com.xiaomi.mitv.smartpanel`）调亮度时只改 `global xiaomi_picture_backlight` 和 `system backLightForNormal`（0–100）；报告人用 hook 把 Aerial 的写入镜像到 `xiaomi_picture_backlight` 后背光跟着变。`backLightForNormal` 会被画质服务按环境光改写，普通 App 写它报 `IllegalArgumentException`。
 - 2.19 之后：有 `xiaomi_picture_backlight` 时控制中心读它、两个键一起写（`Brightness.XIAOMI_PANEL_BACKLIGHT`）。MiTV-MFTR0 上两个键都有、写 `picture_backlight` 不会带动另一个，回归时两个都写，原来的调法不变。27U 上没有真机验证。
+
+## 应用列表缺预装 App：电视商城（2026-11-30，本机实测）
+
+- PatchWall 的「应用 → 已安装应用」里有「电视商城」，Aerial 2.21 的应用列表里没有（其余条目对得上：米家、高清播放器、应用中心都在）。
+- `dumpsys package com.xiaomi.mitv.shop`：入口 `com.xiaomi.mitv.shop/.ShopHomeActivity` 的 filter 是 `xiaomi.mitv.shop.action.SHOP_HOME_ACTIVITY` + `CATEGORY_LAUNCHER`，另有一条 `ACTION_MAIN` + `CATEGORY_MONKEY`；`cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER` 查不到它（`-c android.intent.category.MONKEY` 能查到）。包和组件都没有被禁用（`pm list packages -d` 空，无 disabledComponents），打开一次后 launcher 查询仍然查不到——不是「打开一次才 enable」那类。
+- 已加进 `UNLISTED_ENTRIES`（完整版和 Lite），装到这台实测：列表出现「电视商城」，原有条目一个不少。
+- 同固件下入口不带标准 launcher 组合的还有 `com.xiaomi.mitv.minigame`（MAIN+DEFAULT）、`com.xiaomi.mitv.tvplayer`（MAIN only）；PatchWall 也没列它们，没加。
+- issue #1800 报告人的是 MiTV-1.3.125，现象是「从原桌面打开一次后才出现」（疑似 `DISABLED_UNTIL_USED`），机制与这台不同，等他的 `pm list packages -d` / `dumpsys package` 再补条目。
