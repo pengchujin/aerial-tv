@@ -1226,9 +1226,25 @@ object SystemProbe {
         ComponentName(TCL_PLAYER, "$TCL_PLAYER.TVActivity")
             .takeIf { runCatching { context.packageManager.getActivityInfo(it, 0) }.isSuccess }
 
-    private fun tclIntent(player: ComponentName, ordinal: Int): Intent = Intent().setComponent(player)
+    /**
+     * [name] is the input's name in TCL's middleware (HDMI1, DTV, AV1), which the player on TCL
+     * Smart TV Pro (BeyondTV4, Android 11, firmware V8-R51MT02-LF1R006) reads as `targetSource`,
+     * ignoring `targetSourceId`: every tile opened the player on the input it was last on (issue
+     * #1878, the reporter's adb: `--es targetSource HDMI2` switched, the ids did not). Players that
+     * read the id ignore the extra they don't know.
+     */
+    private fun tclIntent(player: ComponentName, ordinal: Int, name: String?): Intent = Intent().setComponent(player)
         .putExtra("targetSourceId", ordinal)
+        .apply { if (name != null) putExtra("targetSource", name) }
         .putExtra("referer", "com.tcl.settings.module_source")
+
+    /** The middleware's name for an input of [kind] labelled [label]; see [tclIntent]. */
+    internal fun tclSourceName(kind: SourceKind, label: String): String? = when (kind) {
+        SourceKind.Hdmi -> HDMI_DIGIT.find(label.trim())?.groupValues?.get(1)?.let { "HDMI$it" }
+        SourceKind.Tuner -> "DTV"
+        SourceKind.Av -> "AV1"
+        else -> null
+    }
 
     /**
      * FFALCON/TCL T966D5 (Android 14) lists its inputs in the framework, but nothing there opens
@@ -1240,14 +1256,15 @@ object SystemProbe {
      * too. Without a hardware id, the MT5879 ordinals by the input's name (see tclSources).
      */
     private fun tclRoute(player: ComponentName, kind: SourceKind, label: String, hw: Int?): Intent? {
-        if (hw != null && kind != SourceKind.Other) return tclIntent(player, hw)
+        val name = tclSourceName(kind, label)
+        if (hw != null && kind != SourceKind.Other) return tclIntent(player, hw, name)
         val ordinal = when (kind) {
             SourceKind.Hdmi -> Regex("(\\d)").find(label)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..4 }?.let { 7 + it }
             SourceKind.Tuner -> 2
             SourceKind.Av -> 3
             else -> null
         } ?: return null
-        return tclIntent(player, ordinal)
+        return tclIntent(player, ordinal, name)
     }
 
     /**
@@ -1264,7 +1281,7 @@ object SystemProbe {
             kind = kind,
             connected = false,
             deviceName = null,
-            intent = tclIntent(player, ordinal).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            intent = tclIntent(player, ordinal, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         return listOf(
             source("HDMI1", 8, SourceKind.Hdmi, "HDMI 1"),
