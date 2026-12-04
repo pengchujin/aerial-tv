@@ -82,6 +82,11 @@
       "ignoresScreenBrightness": true
     },
     {
+      "models": ["VIMGO"],
+      "note": "VIMGO C1 Pro, a JMGO projector (mt5862, Android 9): screen_brightness is written and the picture stays; the only backlight node is an on/off switch (max_brightness 1), the light engine is in JMGO's middleware (#1887, the reporter's adb test with 0, 8, 60 and 255).",
+      "ignoresScreenBrightness": true
+    },
+    {
       "models": ["KONKA Android TV V810"],
       "note": "Konka (Hi3751V810, Android 8): the slider from 1 to 100 left the panel as it was (#1338, the owner watched the TV; #1327 the same model).",
       "ignoresScreenBrightness": true
