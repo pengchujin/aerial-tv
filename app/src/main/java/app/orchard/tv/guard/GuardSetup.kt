@@ -23,6 +23,9 @@ import app.orchard.tv.dream.AerialDream
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.SystemScreensaver
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Turns Home Guard back on after the firmware turned it off.
@@ -51,6 +54,7 @@ object GuardSetup {
 
     private const val REVIVAL_WINDOW_MS = 10 * 60 * 1000L
     private const val KEY_KEEP_ADB = "keep_adb"
+    private const val KEY_KEEP_ADB_ENDED = "keep_adb_ended"
     private const val ENABLED_LISTENERS = "enabled_notification_listeners"
 
     /** When [ensureAdbListening] may still act: only boot shows the lying setting (issue #454). */
@@ -435,16 +439,25 @@ object GuardSetup {
      * switch-off is taken as meant and keep_adb ends. Not in standby, nor in the first minutes
      * of a boot or a wake, where firmware switches it off on its own (keep_adb's reason to be).
      */
-    fun adbSwitchedOffInUse(context: Context, screenOnForMs: Long): Boolean {
+    fun adbSwitchedOffInUse(context: Context, screenOnForMs: Long, front: String?): Boolean {
         if (adbDancing || !isUserUnlocked(context) || !keepAdb(context)) return false
         if (Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1) != 0) return false
         if (SystemClock.elapsedRealtime() < ADB_BOOT_WINDOW_MS || screenOnForMs < ADB_WAKE_SLACK_MS) return false
         if ((context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != true) return false
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_ADB, false).apply()
-        Log.i(TAG, "ADB debugging switched off with the TV in use; keep_adb is off now")
-        DiagLog.i("guard: ADB switched off with the TV in use; keep_adb switched off, not turning it back on")
+        // Kept in the preferences for the diagnostics: Aerial's log goes with the process, and on
+        // Xiaomi every standby stops it, so a wrong call here could not be traced (2026-12-04).
+        val note = "${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}, " +
+            "screen on ${screenOnForMs / 1000} s, front $front"
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_KEEP_ADB, false).putString(KEY_KEEP_ADB_ENDED, note).apply()
+        Log.i(TAG, "ADB debugging switched off with the TV in use ($note); keep_adb is off now")
+        DiagLog.i("guard: ADB switched off with the TV in use ($note); keep_adb switched off, not turning it back on")
         return true
     }
+
+    /** When and why [adbSwitchedOffInUse] last ended keep_adb; null if it never has. */
+    fun keepAdbEnded(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_KEEP_ADB_ENDED, null)
 
     /**
      * Home Guard is bound before the user is unlocked (Direct Boot). Until then the preferences

@@ -122,7 +122,8 @@ object Diagnostics {
             )
             if (missing.isNotEmpty()) appendLine("  Home Guard lacks: ${missing.joinToString()}; the install command's repair (or a new install) grants them again")
         }
-        appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}")
+        appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
+            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: ""))
         appendLine("Screensaver enabled=${secure(context, "screensaver_enabled")} components=${secure(context, "screensaver_components")} Aerial's=${Wallpapers.screensaver}")
         // TCL's "open at power-on", which install.sh sets and Aerial cannot write back itself (a
         // private system setting): whether an update left it, for a report like issue #1781's.

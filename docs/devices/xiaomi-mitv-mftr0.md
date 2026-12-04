@@ -53,6 +53,7 @@
 
 - 唤醒后 `global adb_enabled` 会被系统改成 0（`dumpsys settings` 的历史里可以看到）。
 - 开了 `keep_adb`（`KEEP_ADB=1 tools/install.sh`，或用 `ConfigReceiver` 的广播）后，守护服务监听这个设置，立刻写回 1。实测唤醒后 3 秒内 ADB 可连。
+- `keep_adb` 会被守护自己结束：亮屏使用中（开机 3 分钟后、亮屏 1 分钟后）ADB 被关，算作用户关的（#1399）。「亮屏多久」原来只看守护自己收到的 SCREEN_ON / SCREEN_OFF，户主这台 2.0 修过一次（11-17），12-02 又发现是 false，之后每次唤醒 ADB 都要手动打开（12-04 早上户主在设置里手动开的）。这台每次待机都强停 Aerial，内存里的日志跟着没了，当时怎么误判的查不到。改法（12-04）：ADB 被关后等 2 秒再判断，「亮屏多久」再和系统用量统计里最近一次 `SCREEN_INTERACTIVE` / `SCREEN_NON_INTERACTIVE` 取较短的（这台两个事件的时间就是按电源键的那一刻）；结束 keep_adb 时把时间、亮屏秒数、前台包名存进偏好 `keep_adb_ended`，诊断报告的 ADB 一行和 `ConfigReceiver` 的回复里能看到。
 
 ## 屏保
 

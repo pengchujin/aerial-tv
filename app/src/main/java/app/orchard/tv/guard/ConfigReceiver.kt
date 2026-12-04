@@ -227,6 +227,7 @@ class ConfigReceiver : BroadcastReceiver() {
             HomeGuardService.refreshCecHome()
         }
         GuardSetup.ensureEnabled(context)
-        resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}"
+        resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
+            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: "")
     }
 }

@@ -917,22 +917,62 @@ class HomeGuardService : AccessibilityService() {
     private val adbObserver by lazy {
         object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
-                // Counted from the connection too: a guard revived after a standby kill missed
-                // SCREEN_ON, so screenOnAt says the screen has been on for ever, and the firmware
-                // switching ADB off at the wake was taken for the viewer's doing (Xiaomi MiTV-MFTP0,
-                // Android 9: STR standby stops Aerial and ADB; from 1.89 keep_adb ended at the
-                // first wake, issue #1537, the reporter's log).
-                val now = SystemClock.elapsedRealtime()
-                // Nor while the guard has seen the screen go off and not yet come on: on Xiaomi
-                // MiTV-MFTR0 (Android 14) the process and the binding live through standby, and at
-                // the wake the firmware switches ADB off before SCREEN_ON reaches Aerial, so the
-                // screen looked on since the last wake, hours ago. keep_adb ended and ADB stayed off
-                // after every later wake until switched on by hand (the owner's TV, 2026-11-17).
-                val awakeFor = if (screenOff) 0L else minOf(now - screenOnAt, now - connectedAt)
-                if (GuardSetup.adbSwitchedOffInUse(this@HomeGuardService, awakeFor)) return
-                GuardSetup.ensureAdb(this@HomeGuardService)
+                // Decided a moment later, once the wake (if this is one) has reached usage stats and
+                // SCREEN_ON has reached the guard; a firmware's switch-off at the wake comes first.
+                handler.removeCallbacks(adbCheck)
+                handler.postDelayed(adbCheck, ADB_DECIDE_DELAY_MS)
             }
         }
+    }
+
+    private val adbCheck = Runnable {
+        // Counted from the connection too: a guard revived after a standby kill missed SCREEN_ON,
+        // so screenOnAt says the screen has been on for ever, and the firmware switching ADB off at
+        // the wake was taken for the viewer's doing (Xiaomi MiTV-MFTP0, Android 9: STR standby stops
+        // Aerial and ADB; from 1.89 keep_adb ended at the first wake, issue #1537, the reporter's log).
+        val now = SystemClock.elapsedRealtime()
+        // Nor while the guard has seen the screen go off and not yet come on: on Xiaomi MiTV-MFTR0
+        // (Android 14) the process and the binding live through standby, and at the wake the
+        // firmware switches ADB off before SCREEN_ON reaches Aerial, so the screen looked on since
+        // the last wake, hours ago (the owner's TV, 2026-11-17).
+        val own = if (screenOff) 0L else minOf(now - screenOnAt, now - connectedAt)
+        // And the system's own record above both: what the guard saw of the screen can still be
+        // stale. On the same TV keep_adb had ended again by 2026-12-02, with the 2.0 fix in, and
+        // ADB stayed off after every wake until switched on by hand (2026-12-04); every standby
+        // stops Aerial there, so how the guard's state went wrong was lost with the process.
+        val awakeFor = systemAwakeFor()?.let { minOf(it, own) } ?: own
+        if (GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
+        GuardSetup.ensureAdb(this)
+    }
+
+    /**
+     * How long the screen has been on by the system's usage events, which outlive Aerial's process:
+     * 0 while it is off, null with no screen change in the lookback (or no usage access, or before
+     * Android 9). Xiaomi MiTV-MFTR0 (Android 14) records both at the exact power-key moments.
+     */
+    private fun systemAwakeFor(): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !usageStatsAllowed(this)) return null
+        return runCatching {
+            val now = System.currentTimeMillis()
+            val usm = getSystemService<UsageStatsManager>() ?: return null
+            val events = UsageFront.queryEvents(usm, now - SCREEN_EVENT_LOOKBACK_MS, now) ?: return null
+            val event = UsageEvents.Event()
+            var lastType = 0
+            var lastAt = Long.MIN_VALUE
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val type = event.eventType
+                if (type != SCREEN_INTERACTIVE && type != SCREEN_NON_INTERACTIVE) continue
+                if (event.timeStamp > now + UsageFront.FUTURE_SLACK_MS || event.timeStamp < lastAt) continue
+                lastType = type
+                lastAt = event.timeStamp
+            }
+            when (lastType) {
+                SCREEN_NON_INTERACTIVE -> 0L
+                SCREEN_INTERACTIVE -> (now - lastAt).coerceAtLeast(0L)
+                else -> null
+            }
+        }.getOrNull()
     }
 
     /**
@@ -1491,6 +1531,7 @@ class HomeGuardService : AccessibilityService() {
         }
         runCatching { getSystemService<InputManager>()?.unregisterInputDeviceListener(gamepadListener) }
         runCatching { contentResolver.unregisterContentObserver(adbObserver) }
+        handler.removeCallbacks(adbCheck)
         runCatching { contentResolver.unregisterContentObserver(screensaverObserver) }
         if (cecWatching) {
             runCatching { contentResolver.unregisterContentObserver(cecInputObserver) }
@@ -2616,6 +2657,13 @@ class HomeGuardService : AccessibilityService() {
         /** How long the stock launcher's own start may show the firmware's SystemUI; see visitStillOpening. */
         private const val STOCK_OPENING_MS = 2_000L
         private const val WAKE_WINDOW_MS = 15_000L
+        /** How long after ADB is switched off to decide whose doing it was; see adbCheck. */
+        private const val ADB_DECIDE_DELAY_MS = 2_000L
+        /** How far back systemAwakeFor looks for the screen going on or off. */
+        private const val SCREEN_EVENT_LOOKBACK_MS = 10 * 60_000L
+        // UsageEvents.Event.SCREEN_INTERACTIVE / SCREEN_NON_INTERACTIVE, Android 9.
+        private const val SCREEN_INTERACTIVE = 15
+        private const val SCREEN_NON_INTERACTIVE = 16
         /** How often and how many times to look for the chooser a wake leaves in front; see closeChooserAfterWake. */
         private const val WAKE_CHOOSER_RECHECK_MS = 1_000L
         private const val WAKE_CHOOSER_RECHECKS = 15
