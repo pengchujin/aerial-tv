@@ -1114,6 +1114,7 @@ fun HomeScreen(
 
         WallpaperSheet(
             visible = overlay is Overlay.Wallpaper,
+            previewAllowed = vm.resumed && !vm.screensaverVisible,
             focusTarget = (overlay as? Overlay.Wallpaper)?.focus ?: WallpaperFocus.Default,
             onSettled = { sheetIn = it },
             warm = sheetWarm,
