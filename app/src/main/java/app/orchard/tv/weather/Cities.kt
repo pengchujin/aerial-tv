@@ -33,7 +33,7 @@ object Cities {
         if (q.isEmpty() || q.any { it.code < 0x4e00 || it.code > 0x9fff }) return null
         val cities = load(context)
         fun inProvince(city: City) = city.province.isNotEmpty() && q.startsWith(city.province)
-        fun rest(city: City) = short(q.removePrefix(city.province).trimStart('省', '市').removePrefix("自治区").removePrefix("壮族自治区"))
+        fun rest(city: City) = short(q.removePrefix(city.province).trimStart('省', '市').replace(region, ""))
         // Names before aliases: some places have another place's name as an alias (北京朝阳 is one of 朝外's).
         return cities.firstOrNull { it.name == short(q) }
             ?: cities.firstOrNull { inProvince(it) && it.name == rest(it) }
@@ -58,6 +58,9 @@ object Cities {
             .filter { it.second <= km }
             .minWithOrNull(compareBy<Pair<City, Double>>({ it.first.rank }, { it.second }))
             ?.first
+
+    /** What follows a region's short name in its full one: 广西壮族自治区, 新疆维吾尔自治区, 宁夏回族自治区. */
+    private val region = Regex("^(壮族|回族|维吾尔)?自治区")
 
     /** Same suffixes tools/make-cities.py takes off. */
     private val suffix = Regex("(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|自治州|自治县|地区|新区|省|市|县|区|盟|旗)$")
