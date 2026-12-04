@@ -47,4 +47,14 @@ class KidsTimeTest {
         assertEquals(15 * min, KidsTime.untilLockMs(KidsRules(weekdayMinutes = 60), allowed, monday, zone))
         assertEquals("2026-11-02", KidsTime.dayOf(monday, zone))
     }
+
+    @Test
+    fun breakDueWhenAllowanceEndsIsWarned() {
+        val rules = KidsRules(breakEvery = 15)
+        assertEquals(5 * min, KidsTime.untilLockMs(rules, KidsUsage(continuousMs = 25 * min, allowUntil = monday + 5 * min), monday, zone))
+        assertNull(KidsTime.untilLockMs(rules, KidsUsage(continuousMs = 5 * min, allowUntil = monday + 5 * min), monday, zone))
+        // Allowed for the rest of the day: the day's watching starts over at midnight, no break.
+        val midnight = at(2026, 11, 3, 0)
+        assertNull(KidsTime.untilLockMs(rules, KidsUsage(continuousMs = 60 * min, allowUntil = midnight), midnight - 3 * min, zone))
+    }
 }

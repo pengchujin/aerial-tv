@@ -89,6 +89,20 @@ class KidsTimeTest {
     }
 
     @Test
+    fun breakDueWhenAllowanceEndsIsWarned() {
+        // "Watch 30 more minutes" with a break every 15: the break starts as the allowance ends.
+        val rules = RestrictedRules(breakEvery = 15)
+        val u = KidsUsage(continuousMs = 25 * min, allowUntil = monday + 5 * min)
+        assertEquals(5 * min, KidsTime.untilLockMs(rules, u, monday, zone))
+        assertEquals(monday + 5 * min + KidsTime.BREAK_MINUTES * min, KidsTime.advance(rules, u, 0, 0, monday + 5 * min).breakUntil)
+        // Not yet due by then: nothing locks.
+        assertNull(KidsTime.untilLockMs(rules, KidsUsage(continuousMs = 5 * min, allowUntil = monday + 5 * min), monday, zone))
+        // Allowed for the rest of the day: the day's watching starts over at midnight, no break.
+        val night = at("2026-11-02T23:57")
+        assertNull(KidsTime.untilLockMs(rules, KidsUsage(continuousMs = 60 * min, allowUntil = at("2026-11-03T00:00")), night, zone))
+    }
+
+    @Test
     fun onlyALaterDayIsANewDay() {
         assertEquals(true, KidsTime.isNewDay("", "2026-11-28"))
         assertEquals(true, KidsTime.isNewDay("2026-11-28", "2026-11-29"))

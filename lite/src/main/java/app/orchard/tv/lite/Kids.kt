@@ -93,7 +93,10 @@ object KidsTime {
         if (lock(rules, usage, now, zone) != null) return 0
         if (usage.allowUntil > now) {
             val end = usage.copy(usedMs = usage.usedMs + (usage.allowUntil - now), allowUntil = 0)
-            return if (ruleLock(rules, end, usage.allowUntil, zone) != null) usage.allowUntil - now else null
+            // A break starts as the allowance ends, unless that is the next day (full app's KidsTime).
+            val sameDay = dayOf(usage.allowUntil, zone) == dayOf(now, zone)
+            val breakDue = sameDay && rules.breakEvery > 0 && usage.continuousMs + (usage.allowUntil - now) >= rules.breakEvery * 60_000L
+            return if (breakDue || ruleLock(rules, end, usage.allowUntil, zone) != null) usage.allowUntil - now else null
         }
         val left = ArrayList<Long>()
         val limit = limitMinutes(rules, now, zone)
