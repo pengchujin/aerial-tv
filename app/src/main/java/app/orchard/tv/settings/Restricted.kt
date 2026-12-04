@@ -129,7 +129,11 @@ object KidsTime {
             // Watching does not count against the limits meanwhile only in that nothing locks;
             // the minutes still add up, so look at the end of the allowance as it will be then.
             val end = usage.copy(usedMs = usage.usedMs + (usage.allowUntil - now), allowUntil = 0)
-            return if (ruleLock(rules, end, usage.allowUntil, zone) != null) usage.allowUntil - now else null
+            // So does the watching toward a break, which starts as soon as the allowance ends
+            // (advance); unless that is the next day, when the day's watching starts over.
+            val sameDay = Instant.ofEpochMilli(usage.allowUntil).atZone(zone).toLocalDate() == at.toLocalDate()
+            val breakDue = sameDay && rules.breakEvery > 0 && usage.continuousMs + (usage.allowUntil - now) >= rules.breakEvery * 60_000L
+            return if (breakDue || ruleLock(rules, end, usage.allowUntil, zone) != null) usage.allowUntil - now else null
         }
         val left = mutableListOf<Long>()
         val limit = limitMinutes(rules, at.toLocalDate())
