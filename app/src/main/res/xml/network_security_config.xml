@@ -4,8 +4,8 @@
      Apple's aerial films (sylvan.apple.com) chain to Apple Root CA, which ships with Apple's
      platforms but not with Android, so it is trusted here for that host only
      (raw/apple_root_ca.pem, SHA-256 B0:B1:73:0E:CB:C7:FF:45:05:14:2C:49:F1:29:5E:6E:DA:6B:CA:ED:7E:2C:68:C5:BE:91:B5:A1:10:01:F0:24,
-     valid until 2035-02-09). Android 5.0 and 6.0 ignore this file; there the screensaver plays these
-     films over HTTP from the start (see AerialSaver), which is why cleartext stays allowed.
+     valid until 2035-02-09). Android 5.0 and 6.0 ignore this file; LegacyAerialDataSource uses the
+     same bundled root for these HTTPS connections. Cleartext remains allowed for the HTTP retry.
 
      The weather and location services use Let's Encrypt, whose root older TVs do not trust; they
      serve the same over HTTP, and Weather falls back to that. -->
