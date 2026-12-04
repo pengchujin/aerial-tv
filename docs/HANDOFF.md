@@ -2,9 +2,14 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-04 发版）
+
+- **2.24（versionCode 180），Lite 1.46（48），2026-12-04 发布**（[v2.24](https://github.com/pengchujin/aerial-tv/releases/tag/v2.24)）：下面 12-04 巡检的 #1530 #1889 #1888 #1887、PR #1894 #1895，以及另一个会话已提交的 keep_adb 修复（ccd99b2）；Lite 同步了 #1895。**只发了已提交的 main**：在干净 worktree 里从 9f168e2 编译，另一个会话没提交的「手柄 / 鼠标让系统重启的记忆」（`HomeGuardService` / `GamepadDevices` / `ConfigReceiver`，见下面 12-04 那条）**不在 2.24 里**。三个包签名 e089…6685，standard 单测 302 个、Lite 单测 8 个、Lite lint 0 错误。两台装正式包回归：小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.4 s、8 个信号源；TCL（`APK_FILE=… KEEP_ADB=1 install.sh guard`：adb 安装 `INSTALL_FAILED_VERIFICATION_FAILURE` 后自动走多屏互动，截图确认焦点在「同意」后确定，装完 speed）selftest 守护、主页键从浏览器 0.4 s、7 个信号源，两个 walleve 服务、AerialDream 屏保、开机进入两项、用量统计都不变；两台 `logcat -b crash` 没有 Aerial。官网已部署：两个域名 `/download/version.txt`=v2.24，notes.json 第一条 2.24，三个 APK 字节数和 Release 一致（standard 3248449、guard 3248304、lite 1013911），官网 `install.sh` / `selftest.sh` 和仓库一致，`/diag/aerial-710.apk` 还在。#1530 #1889 #1888 #1887 和 PR #1894 #1895 贴了发布链接（`local/triage/release-2.24-posts.py`），issue 留着等确认。两台现在装的是正式包 2.24（180），雷鸟 Ultra 还是测试包 178；**下次发版 versionCode ≥ 181，Lite ≥ 49**。
+- `gh release create --target` 要写完整 SHA 或分支名，短 SHA 返回 422 `target_commitish is invalid`。
+
 ## 现状（2026-12-04 巡检）
 
-- **2026-12-04 全量巡检**（记录 `local/triage/2026-12-04-full.md`，回复 `replies-2026-12-04.py`，发出 `posted-2026-12-04.txt`，47 条）：333 issue / 73 PR，新 issue 8 个（#1885–#1891、#1893）、新 PR 2 个（#1894 #1895）、有新回复 16 个，逐个读过（含 #1880 #1821 #1530 的附件）。关了 28 个：#1867 #1878 #1821 用户确认，#1885 #1893 重复（指到 #1785 #1839），#1891 固件开机拦截（进机型表），#1854 自己改的 Lite，21 个十天没回音。复查（`raw-2026-12-04b`）没有新的。main 已推送（连同另一个会话已提交的 ccd99b2 keep_adb）。改动（每个一个提交，未发版）：
+- **2026-12-04 全量巡检**（记录 `local/triage/2026-12-04-full.md`，回复 `replies-2026-12-04.py`，发出 `posted-2026-12-04.txt`，47 条）：333 issue / 73 PR，新 issue 8 个（#1885–#1891、#1893）、新 PR 2 个（#1894 #1895）、有新回复 16 个，逐个读过（含 #1880 #1821 #1530 的附件）。关了 28 个：#1867 #1878 #1821 用户确认，#1885 #1893 重复（指到 #1785 #1839），#1891 固件开机拦截（进机型表），#1854 自己改的 Lite，21 个十天没回音。复查（`raw-2026-12-04b`）没有新的。main 已推送（连同另一个会话已提交的 ccd99b2 keep_adb）。改动（每个一个提交，已随 2.24 发布）：
   - **#1530 索尼控制中心一直显示静音、#1889 小米 4A 插网线开机显示 Wi-Fi 禁用**（50ccdf6、389d962）：`refreshSystem` 先在后台读音量 / 网络，等慢的信号源、亮度读完才赋值，中间广播设的新值被旧值盖掉 → 赋值时在主线程读；控制中心打开时和开着每 3 秒也读音量。Lite 没有静音显示，网络是收到广播时同步读，不用移植。
   - **#1888 #1887 坚果 / 微果守护写不进无障碍列表**（d1491f0）：装有 `com.jmgo.hippo` 时 Aerial 自己发 hippo 的广播（在列表里没绑定：false → 1.5 s → true；写完读回没有：true）。**没有坚果，没真机验证**；我们两台没有 hippo，不走这条路。
   - **#1887 微果 VIMGO C1 Pro 亮度条不动**（8a48c67）：devices.json `VIMGO` 加 `ignoresScreenBrightness`。光机亮度（`JmGODlpManager`）等报告人确认事务号 / 签名后再做。
@@ -18,7 +23,7 @@
 
 ## 现状（2026-12-04）
 
-- **小米 MFTR0 唤醒后 ADB 要手动开**（未发版）：户主这台 `keep_adb` 又被守护自己结束了（11-17 修过一次），原因查不到（每次待机强停 Aerial，内存日志丢了）。改成 ADB 被关后 2 秒再判断，「亮屏多久」再参考用量统计里系统的 `SCREEN_INTERACTIVE` / `SCREEN_NON_INTERACTIVE`；结束 keep_adb 时原因存进偏好 `keep_adb_ended`，诊断报告和 ConfigReceiver 回复里能看到。standard 单测通过；小米装本地 release 包（176，install-multiple + 31.dm），keep_adb 改回 true，ADB 待机、户主遥控器开机，1.3 秒后 ADB 自动恢复，keep_adb 仍 true。Lite 没有守护 / keep_adb，不用移植。TCL 没测（它待机时 ADB 一直开着）。
+- **小米 MFTR0 唤醒后 ADB 要手动开**（已随 2.24 发布）：户主这台 `keep_adb` 又被守护自己结束了（11-17 修过一次），原因查不到（每次待机强停 Aerial，内存日志丢了）。改成 ADB 被关后 2 秒再判断，「亮屏多久」再参考用量统计里系统的 `SCREEN_INTERACTIVE` / `SCREEN_NON_INTERACTIVE`；结束 keep_adb 时原因存进偏好 `keep_adb_ended`，诊断报告和 ConfigReceiver 回复里能看到。standard 单测通过；小米装本地 release 包（176，install-multiple + 31.dm），keep_adb 改回 true，ADB 待机、户主遥控器开机，1.3 秒后 ADB 自动恢复，keep_adb 仍 true。Lite 没有守护 / keep_adb，不用移植。TCL 没测（它待机时 ADB 一直开着）。
 - Mac 上 adb 37（homebrew 37.0.0、SDK 37.0.1）启动服务就崩（libunwind，mDNS 模块）：先 `export ADB_MDNS=0`。
 
 ## 现状（2026-12-02 发版）
