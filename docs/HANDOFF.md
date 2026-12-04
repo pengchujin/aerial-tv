@@ -2,6 +2,20 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-04 巡检）
+
+- **2026-12-04 全量巡检**（记录 `local/triage/2026-12-04-full.md`，回复 `replies-2026-12-04.py`，发出 `posted-2026-12-04.txt`，47 条）：333 issue / 73 PR，新 issue 8 个（#1885–#1891、#1893）、新 PR 2 个（#1894 #1895）、有新回复 16 个，逐个读过（含 #1880 #1821 #1530 的附件）。关了 28 个：#1867 #1878 #1821 用户确认，#1885 #1893 重复（指到 #1785 #1839），#1891 固件开机拦截（进机型表），#1854 自己改的 Lite，21 个十天没回音。复查（`raw-2026-12-04b`）没有新的。main 已推送（连同另一个会话已提交的 ccd99b2 keep_adb）。改动（每个一个提交，未发版）：
+  - **#1530 索尼控制中心一直显示静音、#1889 小米 4A 插网线开机显示 Wi-Fi 禁用**（50ccdf6、389d962）：`refreshSystem` 先在后台读音量 / 网络，等慢的信号源、亮度读完才赋值，中间广播设的新值被旧值盖掉 → 赋值时在主线程读；控制中心打开时和开着每 3 秒也读音量。Lite 没有静音显示，网络是收到广播时同步读，不用移植。
+  - **#1888 #1887 坚果 / 微果守护写不进无障碍列表**（d1491f0）：装有 `com.jmgo.hippo` 时 Aerial 自己发 hippo 的广播（在列表里没绑定：false → 1.5 s → true；写完读回没有：true）。**没有坚果，没真机验证**；我们两台没有 hippo，不走这条路。
+  - **#1887 微果 VIMGO C1 Pro 亮度条不动**（8a48c67）：devices.json `VIMGO` 加 `ignoresScreenBrightness`。光机亮度（`JmGODlpManager`）等报告人确认事务号 / 签名后再做。
+  - PR：合 #1894（新疆 / 宁夏 / 广西全称的城市搜索，加 CitiesTest）、#1895（儿童模式：家长加时结束时紧接着的休息提前提醒，app + Lite，带单测）。
+  - 文档（228dd46）：README 中英 Halo 改 ✅、加 TCL Smart TV Pro（BeyondTV4）、创维 1AA46_V58FP ⚠️；xgimi-h3.md 记 H6 4K 的 ResolverActivity 硬编码写回、priority 不通；jmgo-s621.md 记 hippo 和 VIMGO；skyworth-coocaa.md 记 1AA46_V58FP 的 Boot Denial；hisense-vidaa.md 记 HZ32E35A 拔电后无声（待验证）。ARCHITECTURE 记状态读取和 hippo。
+- 验证：standard 单测全过（工作区连同另一个会话未提交的改动 306 个；只取已提交的 HEAD、在干净 worktree 里 302 个），Lite 单测 8 个全过；测试包 versionCode 179（versionName 2.23-test，**未提交**，已改回 176），签名 e089…6685。小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、8 个信号源；**#1530**：在外面按静音后打开控制中心显示「已静音」，控制中心开着时取消静音，4 秒内变成 12；装完首次启动网络图标是 Wi-Fi；照片屏保进出录屏 338 帧、最暗 115、无黑帧。TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）selftest 守护、主页键从浏览器 0.3 s、7 个信号源，航拍屏保进出（录屏只有 15 帧、最暗 94，进出截图都正常），无障碍列表里两个 walleve 服务不变。两台 `logcat -b crash` 里没有 Aerial。
+- **没真机验证的**：#1888 #1887（没有坚果 / 微果）；#1530 #1889 的竞态本身没复现（只验证了重读和图标正常）；#1894 #1895 没上电视。
+- 测试时改过、已改回：小米的静音（原来不静音，静音后又取消）。户主设置没动。
+- 小米 MFTR0、TCL MT5879 现在装的是测试包 179（雷鸟 Ultra 是另一个会话的 178）。**下次发版 versionCode ≥ 180**；Lite 随 PR #1895 改了，**Lite ≥ 48**。
+- 等回复：#1785 #1803 #1823 #1839 #1857 #1879 #1880 #1890 #1618 #1720 #1855，以及 #1530 #1889 #1888 #1887 发版后确认。等户主：#1518 酷开按型号内置 `filterHomeAlways`（同 #1731 #1836 #1546）；#1839 / #1893 如果 `neverFilterKeys` 对照能一次亮，要定 TCL 新固件（2026100921）上是否改成不过滤按键。
+
 ## 现状（2026-12-04）
 
 - **小米 MFTR0 唤醒后 ADB 要手动开**（未发版）：户主这台 `keep_adb` 又被守护自己结束了（11-17 修过一次），原因查不到（每次待机强停 Aerial，内存日志丢了）。改成 ADB 被关后 2 秒再判断，「亮屏多久」再参考用量统计里系统的 `SCREEN_INTERACTIVE` / `SCREEN_NON_INTERACTIVE`；结束 keep_adb 时原因存进偏好 `keep_adb_ended`，诊断报告和 ConfigReceiver 回复里能看到。standard 单测通过；小米装本地 release 包（176，install-multiple + 31.dm），keep_adb 改回 true，ADB 待机、户主遥控器开机，1.3 秒后 ADB 自动恢复，keep_adb 仍 true。Lite 没有守护 / keep_adb，不用移植。TCL 没测（它待机时 ADB 一直开着）。

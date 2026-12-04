@@ -300,6 +300,7 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 - 移动模式下点某个磁贴把 App 移到那里，点这个 App 本身或空白处完成。提示文字按 `Configuration.touchscreen` 显示带触屏的版本。
 - 音量、亮度滑块：左右拖动按步数调（音量按最大值分步，亮度 20 步）。小米 MFTR0 接 HDMI ARC 功放时，音量每一步都要等功放回应，快速拖动会丢步。
 - 外接音响掌握音量（索尼 + eARC 回音壁的「系统音频控制」）：每一步被转成 CEC 音量键，`STREAM_MUSIC` 停在原值。`SystemProbe.adjustVolume` 前后各读一次，连续两步「不在两端、没静音、数值没变」（`stuckStep`，单测 `ExternalVolumeTest`）就标成 `external`，音量行不画进度、写「由音响控制」，步进照发；哪一步动了就恢复。诊断 `volume_external=`（#1562）。
+- 状态读取（`HomeViewModel.refreshSystem`）：信号源、首页状态、亮度在后台读；网络和音量在赋值的那一刻在主线程读。原来先在后台读、等慢的几项读完才赋值，中间广播或回调设的新值会被旧值盖掉：索尼 VH21 开机后图标一直静音（系统早已 `Muted: false`，#1530），小米 4A 安卓 6 插网线开机一直显示 Wi-Fi 禁用（#1889）。控制中心打开时和开着时每 3 秒（`refreshPanel`）也重读音量。
 - `MainActivity.dispatchTouchEvent` 重置空闲计时；屏保显示时，这次触摸从按下到抬起只用来关屏保。
 
 ## 桌面接管（guard/）
@@ -310,6 +311,9 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 安装：install.sh 授权（WRITE_SECURE_SETTINGS、通知监听、SAW、WRITE_SETTINGS）
   → MainActivity.onStart → GuardSetup.ensureEnabled()（把守护写进 enabled_accessibility_services）
   → 5 秒后 rebindIfStalled()（已启用但没运行 → 先移除、1.5 秒后加回，触发重绑）
+  → 装有 com.jmgo.hippo 时（坚果 / 微果固件只许 hippo 改 enabled_accessibility_services，别人写的被静默丢掉，#1888 #1887）：
+    rebindIfStalled 改发 hippo 的广播 action.jmgo.request.accessibility.service（enabled=false，1.5 秒后 true），
+    ensureEnabled 写完读回还没有时发 enabled=true；只发 true 对已在列表里的服务不起作用（报告人 adb 实测）
 开机：守护、RevivalListener、BootReceiver 都声明了 directBootAware（#45），用户解锁之前就绑定
   - 锁定期间只记窗口，不启动界面、不拦 HOME；凭据加密存储里的偏好（keep_adb、屏保）解锁后再读。例外（PR #1449，极米 H3S）：仍锁定、开机动画已结束（`init.svc.bootanim=stopped`）、亮屏、这次绑定没收到过「Activity 的窗口」事件（只认窗口状态变化、类名能解析成 Activity、不是 Dialog / FallbackHome：极米开机校正的 `TVUIDialog`、RS Pro 2 开机时 `com.android.newsettings/CellView` 这个 View 的事件都不算，#1391），连续两次轮询（约 4 秒）都这样，就启动一次 Aerial（固件作废了 HOME 首选、选择框画不出来，整屏黑）；解锁轮询照常继续
   - ACTION_USER_UNLOCKED → 1.5 秒后按下面的规则接管。TCL 75S365C 上从解锁到 Aerial 7.6 秒 → 约 2 秒。解锁不受 3 分钟开机窗口限制（极米 Play 6 low-RAM 开机 5 分 35 秒才解锁，#1126）；极米 GMUI 的「选择桌面」`xgimiframeworkui/.resolver.ResolverActivity` 在前台时按原桌面处理（PR #1115）
