@@ -115,6 +115,8 @@ adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c 
 
 H6 4K（`pig_chivalrous` / `Product_dahuangya`，固件 v1.2.13，#1618，报告人 2026-11-26 实测）就是「开机流程会重写」的那种：用 `service call package 71` 把两条 HOME 记录都清掉（其余 12 条「用哪个应用打开」的记录没动），`adb reboot` 后一个键都没按就 dump，已经有两条指向 `com.xgimi.home/com.xgimi.module.cellview.home.ui.HomeActivity` 的窄记录（`always=true set=2` 和 `always=false set=0`）。清空后不重启、Aerial 前台按一次主页键：选择框出现，0.6 秒后自己选了极米并写回记录，守护再拉回，共约 1.1 秒。所以这台上任何记录都撑不过重启，主页键是守护接住加 Android 的 5 秒切换保护（守护 41 ms 拉起 Aerial，之后极米桌面又被叫到前台，第二次拉回撞上保护）。sln162 的 H3S 清空后重启仍是空表，两个固件分支不同。不要在这台上停用 / 冻结极米桌面（`pm disable-user`）来绕：这是项目原则不做的事，冻结后回不到原桌面、Aerial 出问题时可能黑屏。
 
+2026-12-03 报告人找到写回的来源（#1618，反编译本机 `framework.jar`）：极米改过的 `com.android.internal.app.ResolverActivity.addResolveInfo` 在解析 HOME、候选里出现 `com.xgimi.home` 时直接调 `setupDefaultLauncher()`，按 `always=true` 选它（`startSelected(position, true, true)`）并关掉选择框，不需要任何按键。清空记录后开机或按主页键又出现窄记录、选择框 0.6 秒自己选回极米，都是这段代码。所以 H6 4K 上任何首选记录都撑不过重启，主页键只能是守护接住加 5 秒保护。另外两条报告人试过、不通：HOME Activity 的 `intent-filter` priority 在这台读成 0（同 APK 的 receiver 读得到 1234），全系统 56 个 LAUNCHER 都是 0；装别的 HOME App 会让 Aerial 的记录当场降级。报告人自己停用了极米桌面才绕开这段代码，项目不推荐、不写进说明（不停用原桌面）。这台 `logd` 没在跑，排查只能靠 `--ez diag true` 落盘的 `aerial-diag.log`。
+
 ## 开机校正对话框挡住兜底（PR #1449 作者追加，1.97，2026-11-14）
 
 开机自动对焦 / 梯形校正时 `com.xgimi.systemui` 在锁定期间弹 `com.open.ui.widget.dialog.TVUIDialog`，产生一条窗口事件。9ebb603 要求「这次绑定一个事件都没收到」才兜底，于是这条对话框事件让兜底永远不出手：作废记录现场 8 分钟黑屏。报告人本地删掉这一项后 69.9 秒救援、73 秒 Aerial 到前台。main 上改成不算类名含 `Dialog` 的事件（`sawScreenEvent`），别的事件仍会挡住兜底：锁定期间安卓看不到不支持直接启动的 Activity，`lastWindow` 可能空着而屏幕上有东西，整项删掉会把 Aerial 拉到它上面。我们手上没有极米，没有真机验证。

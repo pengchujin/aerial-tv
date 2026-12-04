@@ -305,3 +305,7 @@ adb shell settings put global adb_enabled 0
 
 - 实体遥控器按主页键：固件先按组件拉起聚好看（`com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`）约 0.5–1 秒，再把 MAIN 交给 Aerial（`persist.vt.use_home_pkg=app.orchard.tv`，日志里没有守护拉回）。ADB 注入的 HOME 不经过这段，测不出来。
 - 装有 VIDAA 包时守护不开按键过滤（`keysPassThrough`）。报告人试 `filterHomeAlways`：重启前不闪，重启后主页键被吞、停在聚好看，已撤回。这一下闪是固件行为，目前没办法。
+
+## HZ32E35A（MSD6A348，安卓 4.4.4，Aerial Lite）：拔电冷启动后整机没声音（#1880，待验证）
+
+报告人：Lite 当默认桌面时，拔电再开机先在聚好看启动画面停约一分钟，进 Lite 后整机没声音（原桌面里也没有），切一次信号源就恢复；卸载 Lite 后正常。没声音时安卓这边全正常（未静音、15/15、ALSA 在消费数据）。日志里海信 `com.jamdeo.systemui.internal.FactoryModeManager` 一直在等默认桌面：`checkDefaultHomeActivityLaunched() for component=com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`、`DefaultHomeActivity has not been launched, wait until it gets up!`，循环不停。推测海信开机的收尾（含功放通路）要等聚好看的主页起来一次。已请报告人没声音时用 ADB 打开一次聚好看主页看声音会不会回来；回来的话，Lite 可以在这类海信上开机后先让聚好看起来一次。没有这台，没验证。

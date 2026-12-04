@@ -170,6 +170,7 @@ Aerial 1.69 standard 版，固件 `TQ1A.230205.002 / eng.www-da.20260205.170347`
 - 报告人的办法是改包名或多装一个「壳」App 占住 `model.*`，都和原则冲突（只装 Aerial 自己、不冒充厂商包名），Aerial 不做。
 - 9S67_G30（sky8S34 / m7221，Android 8.0，固件 022.008.220，#1600）：`bootintent.xml` 的 `modelhome` 和 #894 一样，属性指向 Aerial 后那次开机全程没出酷开桌面，约 24 秒后被固件清空，下次又回到「酷开桌面 → Aerial」。`filterHomeAlways` 实测主页键不闪、按住音量正常（同 #1462 8R39_K5C）。
 - 8R720_P7F（85P7F，rtd2885p，安卓 13，#1589）：主页键由 `com.tianci.system` 按 `persist.service.homepage.pkg/.cls` 启动，指向 Aerial 就不闪、音量正常，冷启动后被固件改回；`home_component` 不读。
+- 1AA46_V58FP（skyT963_1AA46，安卓 9，固件 20251229，#1891，2026-12-03 报告人 Agent 实测）：开机时 `ActivityManager: Boot Denial: startProcessLocked() from package=app.orchard.tv, isSystemApp=false is not allowed`（`SkyRMService_intercept` 同时拦下；酷开自家的 `com.skyworth.angel.voice` 也被拦），`accessibility_enabled` 每次开机被清成 0，通知监听也不绑定，Aerial 进程起不来，停在 `com.tianci.movieplatform` 的首页。`modelhome` 一次性（开机读完清空），`persist.service.homepage.*` 开机被改回，`customStart` 要的 `/data/ccos/customStart` 是 `drwx------ system`，shell 写不了；「应用启动管理」改成「不处理」不影响开机。主页键接管正常，开机后打开一次 Aerial 就好。App 这边过不了这一关。
 
 ## 9S89_S8A（MStar，安卓 6.0 / CCOS）：假待机唤醒后 Aerial 回不来（#1173，报告人实测）
 
