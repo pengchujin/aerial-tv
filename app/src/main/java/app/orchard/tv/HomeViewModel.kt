@@ -561,19 +561,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = context
             // Brightness off the main thread too: on MiTV without picture_backlight its first read
             // probes the panel over binder (MitvPanel.usable).
-            val (n, s) = withContext(Dispatchers.Default) {
-                SystemProbe.network(ctx) to SystemProbe.sources(ctx)
-            }
+            val s = withContext(Dispatchers.Default) { SystemProbe.sources(ctx) }
             // Home status before the brightness, apart from it: a brightness read that waits on a
             // vendor binder must not keep the panel saying "not the default home" (issue #892).
             homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
             val level = withContext(Dispatchers.Default) { Brightness.level(ctx) }
-            network = n
-            // The volume read now, not with the inputs above: a mute change broadcast while those
-            // reads ran set the newer state (refreshVolume), and the older one read before them
-            // came in after it. Sony BRAVIA VH21 (Android 12) unmutes music some time after waking,
-            // with no volume change, and Control Center said muted for as long as Aerial stayed in
-            // front while dumpsys said "Muted: false" (issue #1530, the reporter's 20 s log).
+            // The network and the volume read now, not before the reads above: a change they
+            // announce while those reads ran set the newer state (refreshNetwork, refreshVolume),
+            // and the older one read before them came in after it.
+            // Sony BRAVIA VH21 (Android 12) unmutes music some time after waking, with no volume
+            // change, and Control Center said muted for as long as Aerial stayed in front while
+            // dumpsys said "Muted: false" (issue #1530, the reporter's 20 s log).
+            // Xiaomi MiTV4-ANSM0 (Android 6) on a cable from power-on: its network callback came
+            // two seconds after Home resumed, while the apps were still loading, and the status
+            // pill showed offline until another app had been opened (issue #1889, the reporter's
+            // log). With no picture_backlight there, the brightness read probes the panel over
+            // binder, and the inputs go through Xiaomi's player: both can take that long at boot.
+            network = SystemProbe.network(ctx)
             volume = SystemProbe.volume(ctx)
             // TvSource holds an Intent, which has no value equality; compare what a tile shows.
             // The route too: a corrected Xiaomi source id changes nothing a tile shows.
