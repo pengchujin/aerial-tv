@@ -1,6 +1,7 @@
 package app.orchard.tv.wallpaper
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
@@ -10,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSink
@@ -108,17 +110,17 @@ object AerialStream {
     /** Bytes on disk now, and the limit; for Diagnostics. */
     fun usage(context: Context): Pair<Long, Long> = cache(context).cacheSpace to keepBytes
 
-    private fun http() = DefaultHttpDataSource.Factory()
-        .setConnectTimeoutMs(5_000)
-        .setReadTimeoutMs(8_000)
+    private fun http(context: Context): DataSource.Factory =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) LegacyAerialDataSource.factory(context)
+        else DefaultHttpDataSource.Factory().setConnectTimeoutMs(5_000).setReadTimeoutMs(8_000)
 
-    fun url(film: Aerial, quality: AerialQuality, overHttp: Boolean): String =
+    private fun url(film: Aerial, quality: AerialQuality, overHttp: Boolean): String =
         film.url(quality).let { if (overHttp) it.replaceFirst("https://", "http://") else it }
 
     /** Keyed by film and quality, not address, so the cached opener serves HTTP and HTTPS alike. */
     private fun key(film: Aerial, quality: AerialQuality) = "${film.id}@${quality.key}"
 
-    fun mediaItem(film: Aerial, quality: AerialQuality, overHttp: Boolean): MediaItem =
+    fun mediaItem(film: Aerial, quality: AerialQuality, overHttp: Boolean = false): MediaItem =
         MediaItem.Builder().setUri(url(film, quality, overHttp)).setMediaId(film.id).setCustomCacheKey(key(film, quality)).build()
 
     /**
@@ -131,7 +133,7 @@ object AerialStream {
         val cache = cache(context)
         val source = CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(http())
+            .setUpstreamDataSourceFactory(http(context))
             .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         // ExoPlayer's default video buffer is sized for phones (up to 128 MB); TVs here have 1–2 GB.
@@ -192,7 +194,7 @@ object AerialStream {
      * other format's player: the Dolby Vision screensaver going on from the aerial wallpaper's film,
      * and the wallpaper going on from the screensaver's.
      */
-    suspend fun prepareSeek(context: Context, film: Aerial, quality: AerialQuality, overHttp: Boolean) =
+    suspend fun prepareSeek(context: Context, film: Aerial, quality: AerialQuality, overHttp: Boolean = false) =
         runInterruptible(Dispatchers.IO) {
             val cache = cache(context)
             val key = key(film, quality)
@@ -201,10 +203,10 @@ object AerialStream {
             val started = SystemClock.elapsedRealtime()
             runCatching {
                 val uri = android.net.Uri.parse(url(film, quality, overHttp))
-                val length = if (known > 0) known else contentLength(uri)
+                val length = if (known > 0) known else contentLength(context, uri)
                 ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) }
                     .let { cache.applyContentMetadataMutations(key, it) }
-                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http())
+                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context))
                 for ((position, size) in listOf(0L to LEAD_BYTES, length - TAIL_BYTES to TAIL_BYTES)) {
                     val spec = DataSpec.Builder().setUri(uri).setKey(key).setPosition(position).setLength(size).build()
                     CacheWriter(writer.createDataSource(), spec, null, null).cache()
@@ -238,11 +240,11 @@ object AerialStream {
             val started = SystemClock.elapsedRealtime()
             runCatching {
                 val uri = android.net.Uri.parse(url(film, quality, overHttp))
-                val reader = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http()).setCacheWriteDataSinkFactory(null)
+                val reader = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
                 val seekMap = seekMap(reader, uri, key)
                 if (atMs * 1000 > seekMap.durationUs - 3_000_000) error("too near the end")
                 val position = seekMap.getSeekPoints(atMs * 1000).first.position
-                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http())
+                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context))
                 val spec = DataSpec.Builder().setUri(uri).setKey(key).setPosition(position).setLength(START_BYTES).build()
                 CacheWriter(writer.createDataSource(), spec, null, null).cache()
                 prepared = Start(film.id, quality, atMs)
@@ -256,7 +258,7 @@ object AerialStream {
      * process (FilmKeyFrame), one at a time. From disk where the film was played in 1080p, else
      * from Apple, about the index and the frame (0.3-0.8 MB), not kept.
      */
-    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int, overHttp: Boolean): FilmKeyFrame.Frame =
+    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int): FilmKeyFrame.Frame =
         runInterruptible(keyFrames) {
             // Behind whatever else wants the CPU: the screensaver starting beside it took 1.7-2.1 s
             // to its first frame instead of 1.0 (Xiaomi MiTV-MFTR0). Given back after: the thread
@@ -265,8 +267,8 @@ object AerialStream {
             val before = android.os.Process.getThreadPriority(tid)
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             try {
-                val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http()).setCacheWriteDataSinkFactory(null)
-                val uri = android.net.Uri.parse(url(film, AerialQuality.Hd, overHttp))
+                val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
+                val uri = android.net.Uri.parse(film.url(AerialQuality.Hd))
                 FilmKeyFrame.decode(reader, uri, key(film, AerialQuality.Hd), atMs, w, h)
             } finally {
                 android.os.Process.setThreadPriority(before)
@@ -321,8 +323,8 @@ object AerialStream {
     }
 
     /** The file's size, from the Content-Range of a one-byte request. */
-    private fun contentLength(uri: android.net.Uri): Long {
-        val source = http().createDataSource()
+    private fun contentLength(context: Context, uri: android.net.Uri): Long {
+        val source = http(context).createDataSource()
         try {
             source.open(DataSpec.Builder().setUri(uri).setPosition(0).setLength(1).build())
             val range = source.responseHeaders.entries
