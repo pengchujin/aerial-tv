@@ -561,14 +561,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = context
             // Brightness off the main thread too: on MiTV without picture_backlight its first read
             // probes the panel over binder (MitvPanel.usable).
-            val (n, v, s) = withContext(Dispatchers.Default) {
-                Triple(SystemProbe.network(ctx), SystemProbe.volume(ctx), SystemProbe.sources(ctx))
+            val (n, s) = withContext(Dispatchers.Default) {
+                SystemProbe.network(ctx) to SystemProbe.sources(ctx)
             }
             // Home status before the brightness, apart from it: a brightness read that waits on a
             // vendor binder must not keep the panel saying "not the default home" (issue #892).
             homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
             val level = withContext(Dispatchers.Default) { Brightness.level(ctx) }
-            network = n; volume = v
+            network = n
+            // The volume read now, not with the inputs above: a mute change broadcast while those
+            // reads ran set the newer state (refreshVolume), and the older one read before them
+            // came in after it. Sony BRAVIA VH21 (Android 12) unmutes music some time after waking,
+            // with no volume change, and Control Center said muted for as long as Aerial stayed in
+            // front while dumpsys said "Muted: false" (issue #1530, the reporter's 20 s log).
+            volume = SystemProbe.volume(ctx)
             // TvSource holds an Intent, which has no value equality; compare what a tile shows.
             // The route too: a corrected Xiaomi source id changes nothing a tile shows.
             fun shown(list: List<TvSource>) = list.map { listOf(it.id, it.label, it.deviceName, it.intent.toUri(0)) }
@@ -577,13 +583,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * What Control Center shows that changes while it is open with nothing to tell us: whether Home
-     * Guard is bound (it binds a few seconds after Aerial starts, and the panel kept showing "not the
-     * default home screen" until it was opened again) and the brightness, if something else sets it.
-     * The volume and the network have broadcasts of their own (refreshSystem, refreshNetwork), and the
-     * input list is not rebuilt here. Assigning equal values redraws nothing.
-     */
     /**
      * Inputs again, for the inputs page while it lists none. Skyworth skyT963 (1AA46_V58FP,
      * Android 9) fills its source list some 30 s after boot, after Aerial has loaded and while it
@@ -602,7 +601,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * What Control Center shows that changes while it is open with nothing to tell us: whether Home
+     * Guard is bound (it binds a few seconds after Aerial starts, and the panel kept showing "not the
+     * default home screen" until it was opened again) and the brightness, if something else sets it.
+     * The network has a callback of its own, and the input list is not rebuilt here. Assigning equal
+     * values redraws nothing.
+     *
+     * The volume too, though it has broadcasts: one missed or overtaken left the row wrong until a
+     * volume key, and opening Control Center again did not mend it (issue #1530: muted shown on a
+     * Sony whose music had been unmuted for minutes). Three binder reads, so on the main thread.
+     */
     fun refreshPanel() {
+        volume = SystemProbe.volume(context)
         viewModelScope.launch {
             val ctx = context
             homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
