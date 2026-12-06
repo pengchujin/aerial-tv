@@ -2464,6 +2464,14 @@ class HomeGuardService : AccessibilityService() {
             .filter { it.priority >= 0 || it.activityInfo.name == LOW_PRIORITY_HOMES[it.activityInfo.packageName] }
             .filter { it.activityInfo.packageName !in INPUT_PLAYERS || it.activityInfo.packageName == resolved }
             .filter { it.activityInfo.packageName !in NOT_LAUNCHERS }
+            // A setup a firmware update puts in front of Home until it has been gone through is
+            // not a launcher: kept away, it can never finish. Sony's upgrade setup after S158 /
+            // S159 is a Home at priority 6 (BRAVIA VH21, Android 12, issue #1916: the guard kept
+            // it away); there, and on a VH1 updated the same day (#1917), the remote's input and
+            // settings keys did nothing and no HDMI input opened until the stock launcher was put
+            // back. Likely Sony holding those back until the setup is done; not tried on a Sony.
+            // Launchers sit at priority 0.
+            .filter { !isSetup(it) }
             // An app the viewer installed that declares Home too, but that Home does not resolve
             // to, only comes up when the viewer opens it: Pegasus Frontend's one activity carries
             // LAUNCHER, LEANBACK_LAUNCHER and HOME, and every time it was opened from Aerial the
@@ -2932,6 +2940,11 @@ class HomeGuardService : AccessibilityService() {
          * X3-55 Pro, Android 5.0.1, issue #328).
          */
         private val NOT_LAUNCHERS = setOf("com.stv.appdaemon", "com.letv.lekids")
+
+        /** A Home above the launchers' priority named as a setup or provisioning step. */
+        internal fun isSetup(ri: android.content.pm.ResolveInfo): Boolean =
+            ri.priority > 0 && Regex("setup|provision", RegexOption.IGNORE_CASE)
+                .containsMatchIn(ri.activityInfo.packageName + "/" + ri.activityInfo.name)
         /** TV services whose input switch shows the stock launcher on the way (Skyworth, #155). */
         private val SOURCE_SWITCHERS = setOf("com.tianci.tv")
         private const val BANNER_MS = 8_000L
