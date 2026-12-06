@@ -172,6 +172,12 @@ object SystemIntents {
         if (runCatching { pm.queryBroadcastReceivers(baofeng, 0) }.getOrNull().orEmpty().any { it.activityInfo.exported } &&
             runCatching { context.sendBroadcast(baofeng) }.isSuccess
         ) return true
+        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, the full
+        // app's issue #1910; the player's action below did nothing there). Only an exported one.
+        val cultraviewList = ComponentName("com.cultraview.setting", "com.cultraview.setting.SourceActivity")
+        if (runCatching { pm.getActivityInfo(cultraviewList, 0) }.getOrNull()?.exported == true &&
+            runCatching { context.startActivity(Intent(Intent.ACTION_MAIN).setComponent(cultraviewList).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        ) return true
         // Cultraview's TV player, what the firmware's source menu opens where no inputs are
         // registered (Guomei TV, the full app's issue #1712, read from the APK, not tried).
         val cultraview = Intent("com.cultraview.common.signalsource").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
