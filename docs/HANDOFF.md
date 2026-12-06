@@ -2,6 +2,10 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-06 发版）
+
+- **2.25（versionCode 182），Lite 1.47（49），2026-12-06 发布**（[v2.25](https://github.com/pengchujin/aerial-tv/releases/tag/v2.25)）：下面 12-06 巡检的 #1618 #1918 #1906 #1908 #1910 #1712 #1916 #1917 #1902 #1904 和 PR #1898 #1899；Lite 同步了 #1910。**只发了已提交的 main**（98a5719，干净 worktree `/tmp/aerial-wt` 编译），另一个会话没提交的手柄 / 鼠标改动不在里面。三个包签名 e089…6685，standard 单测 309 个、Lite 单测 8 个、Lite lint 0 错误。两台装正式包回归：小米 MFTR0（install-multiple + APK 里的 `assets/aerial-dm/31.dm`，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、信号源 HDMI 2 / ATV 打开对；TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）selftest 守护、主页键从浏览器 0.3 s、7 个信号源、航拍屏保进出，装完守护约 30 s 内自己加回无障碍列表（两个 walleve 服务不变）；两台 `logcat -b crash` 没有 Aerial。官网已部署：两个域名 `/download/version.txt`=v2.25，notes.json 第一条 2.25，三个 APK 字节数和 Release 一致（standard 3250633、guard 3250455、lite 1014296），`/tools/install.sh`、`/tools/selftest.sh` 和仓库一致，`/diag/aerial-710.apk` 还在。修过的 issue 和 PR #1898 #1899 贴了发布链接（`local/triage/release-2.25-posts.py`），issue 留着等确认。两台现在装的是正式包 2.25（182）；**下次发版 versionCode ≥ 183，Lite ≥ 50**。
+
 ## 现状（2026-12-06 巡检）
 
 - **2026-12-06 全量巡检**（记录 `local/triage/2026-12-06-full.md`，回复 `replies-2026-12-06.py`，33 条已发）：323 issue / 73 PR，新 issue 19 个、新 PR 3 个（#1898 #1899 #1919），有新回复 13 个，逐个读过（含 #1910 #1712 #1917 的照片、#1880 的诊断汇总）。关了 8 个：#1879 #1383 用户确认，#1907 #1905 #1915 实测结果进 README 后关，#1764 #1602 #1517 十天没回音。#1883 报告人自己关了（MFTP0 设置面板一按就关，是他把 Aerial 设成默认桌面造成的，按守护方式正常）。**以下都在 main 上、没发版、没推送**：
