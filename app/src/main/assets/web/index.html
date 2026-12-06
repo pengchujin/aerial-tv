@@ -2553,7 +2553,9 @@ function kidsSettings() {
     body.appendChild(save);
   });
 }
-$('#kidsPinForm').onsubmit = e => { e.preventDefault(); const v = $('#kidsPin').value.trim(); if (v.length === 4) kidsUnlock(v); };
+// Unlock with the field still empty puts the cursor in it: the field has no border, and a tap on
+// Unlock that did nothing read as a broken page (issue #1902).
+$('#kidsPinForm').onsubmit = e => { e.preventDefault(); const v = $('#kidsPin').value.trim(); if (v.length === 4) kidsUnlock(v); else $('#kidsPin').focus(); };
 $('#kidsPin').oninput = e => { const v = e.target.value.trim(); if (v.length === 4) kidsUnlock(v); };
 
 function render() {
