@@ -2,6 +2,23 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-06 巡检）
+
+- **2026-12-06 全量巡检**（记录 `local/triage/2026-12-06-full.md`，回复 `replies-2026-12-06.py`，33 条已发）：323 issue / 73 PR，新 issue 19 个、新 PR 3 个（#1898 #1899 #1919），有新回复 13 个，逐个读过（含 #1910 #1712 #1917 的照片、#1880 的诊断汇总）。关了 8 个：#1879 #1383 用户确认，#1907 #1905 #1915 实测结果进 README 后关，#1764 #1602 #1517 十天没回音。#1883 报告人自己关了（MFTP0 设置面板一按就关，是他把 Aerial 设成默认桌面造成的，按守护方式正常）。**以下都在 main 上、没发版、没推送**：
+  - **#1618 极米 H6 4K 屏保 1.5 秒开关四次**（6186201）：首页按返回 150 ms 后开屏保是排队的匿名任务，连按两下排了两个，第三下关掉屏保后第二个又打开 → 一个 `startAsked`，任何按下 / 触摸取消。小米 MFTR0 实测：连按两下返回只开一次；返回、返回、下不开；屏保里按下键关掉。Lite 按返回是立即开，没有这个问题。
+  - **#1906 小米 4A HDMI 1 被叫成 HDMI 3**（4e85f78，`DroidlogicSourceTest`）：见 ARCHITECTURE 小米播放器兜底一段。没真机。
+  - **#1908 OPPO M632**（24186ef）：devices.json 内置 `hidden [3,4]`、`ignoresScreenBrightness`；一个 intent 有两个以上 App 能接、其中只有一个系统 App 时指定给它（`toTheTvApp`，电视磁贴的频道链接 ES 文件浏览器也接）。没真机。
+  - **#1910 #1712 国美 Cultraview 信号源**（71c7ea0，app + Lite）：先开 `com.cultraview.setting/.SourceActivity`。没真机。
+  - **#1916 #1917 索尼升级向导被守护挡掉**（0501ce0，`SetupHomeTest`）：见 ARCHITECTURE 原桌面一段。没真机。
+  - **#1904 selftest 在安卓 5 上误报没授权**（a78b47c）：读 `grantedPermissions:`。官网脚本发版部署后更新。
+  - **#1902 手机页数字家长密码「解锁」点了没反应**（5dd8857）：页面逻辑没错（headless Chrome 渲染确认表单在），输入框没有边框、没输满 4 位时点「解锁」什么也不做，被当成坏了 → 没输满时点「解锁」把光标放进输入框。
+  - **#1918 小米儿童乐园磁贴被 0.2 s 拉回**（00ac0fd）：见 ARCHITECTURE 原桌面一段。小米 MFTR0 先复现（`running_package_name switched to com.mitv.tvhome`），改后打开 8 秒仍在儿童界面，按主页键回 Aerial（`visit over (Home pressed)`）。Lite 没有守护。
+  - PR：合 #1898（坚果 / 微果光机亮度 `JmGODlpManager` get/set(512)，c27ffaf）、#1899（安卓 5/6 用自带 Apple 根证书走 HTTPS 播航拍，38ec615；Apple 的 HTTP 现在一律 302 到 HTTPS）。**两个 PR 的合入回复等推送 main 时再发**。PR #1919（温度单位、AM/PM，草稿）是功能，回复了功能轮次再看。
+  - 文档（9e61cdf）：README 中英加创维 55E6200、7S60_A5 ⚠️、极米 RS30 Pro ⚠️；skyworth-coocaa.md 记 8S70_E6200、7S60_A5（无障碍只能 Aerial 自己开、快捷键绑 Aerial）、50M9S 后续（cls 要全限定名、属性在 logd 前写回）、手机 ADB 工具在创维上授不了权（#1896）。
+- 验证：standard 单测 309 个全过（干净 worktree，只含已提交的 HEAD），Lite 编译通过；测试包 versionCode 181（versionName 2.24-test，只改在 `/tmp/aerial-wt`，**未提交**）。小米 MFTR0（install-multiple + APK 里的 `assets/aerial-dm/31.dm`，speed-profile / install-dm；注意 `baselineProfiles/*/…dm` 没有 manifest.json，安卓 14 报 `INSTALL_FAILED_BAD_DEX_METADATA`）：主页键从设置拉回、7 个信号源（HDMI 4 按档案隐藏）里打开 HDMI 1 / DTMB / AV 都对、照片屏保进出录屏 229 帧最暗 114.8 无黑帧、#1618 #1918 如上、`logcat -b crash` 没有 Aerial。TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）：selftest 守护、主页键从浏览器 0.4 s、7 个信号源、航拍屏保进出截图正常，两个 walleve 服务不变。安卓 5 模拟器（aerial21）：#1899 的 HTTPS 下载正常，没有证书错误，影片因模拟器软解不支持 High@4.0 报 `DECODING_FAILED`，播放本身没验证。**现在两台装的是测试包 181，下次发版 versionCode ≥ 182，Lite 改过（SystemIntents）≥ 49**。
+- 等户主定：#1839（TCL 2026100921 固件内置 `neverFilterKeys`，代价是从别的 App 按主页键先出 TCL 桌面约 0.4 s）；#1518 一组（酷开内置 `filterHomeAlways`，#1915 #1731 #1836 #1546）；#1896（官网 / agent.md 推荐手机 ADB 工具，和「不推荐其他 App」的规则有出入，在创维上也不好用）。
+- 没做完：#1410 图标全黑（1024 px 图标的测试 APK 没签名、缺 dex，装不上，没复现）；#1900 Lite 夏普 4.4.2 航拍黑屏在等完整日志。
+
 ## 现状（2026-12-04 发版）
 
 - **2.24（versionCode 180），Lite 1.46（48），2026-12-04 发布**（[v2.24](https://github.com/pengchujin/aerial-tv/releases/tag/v2.24)）：下面 12-04 巡检的 #1530 #1889 #1888 #1887、PR #1894 #1895，以及另一个会话已提交的 keep_adb 修复（ccd99b2）；Lite 同步了 #1895。**只发了已提交的 main**：在干净 worktree 里从 9f168e2 编译，另一个会话没提交的「手柄 / 鼠标让系统重启的记忆」（`HomeGuardService` / `GamepadDevices` / `ConfigReceiver`，见下面 12-04 那条）**不在 2.24 里**。三个包签名 e089…6685，standard 单测 302 个、Lite 单测 8 个、Lite lint 0 错误。两台装正式包回归：小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）selftest 守护、主页键从设置 0.4 s、8 个信号源；TCL（`APK_FILE=… KEEP_ADB=1 install.sh guard`：adb 安装 `INSTALL_FAILED_VERIFICATION_FAILURE` 后自动走多屏互动，截图确认焦点在「同意」后确定，装完 speed）selftest 守护、主页键从浏览器 0.4 s、7 个信号源，两个 walleve 服务、AerialDream 屏保、开机进入两项、用量统计都不变；两台 `logcat -b crash` 没有 Aerial。官网已部署：两个域名 `/download/version.txt`=v2.24，notes.json 第一条 2.24，三个 APK 字节数和 Release 一致（standard 3248449、guard 3248304、lite 1013911），官网 `install.sh` / `selftest.sh` 和仓库一致，`/diag/aerial-710.apk` 还在。#1530 #1889 #1888 #1887 和 PR #1894 #1895 贴了发布链接（`local/triage/release-2.24-posts.py`），issue 留着等确认。两台现在装的是正式包 2.24（180），雷鸟 Ultra 还是测试包 178；**下次发版 versionCode ≥ 181，Lite ≥ 49**。
