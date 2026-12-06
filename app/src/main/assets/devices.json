@@ -2,6 +2,12 @@
   "about": "Per-model corrections; see system/DeviceProfile.kt. Entries match on ro.product.model, first match wins. buildMajorBelow: only while the first number of Build.DISPLAY is below it. Inputs are keyed by hardware id (.../HW5 is 5). A TV's own profile (Control Center input check, or ConfigReceiver device_profile) has the same fields and replaces its entry.",
   "profiles": [
     {
+      "models": ["OPPOCNM632"],
+      "note": "OPPO M632 (MediaTek m7332, Android 9): the board has HDMI 1-3 and AV only, so the component (HW3) and VGA (HW4) inputs the framework lists open other ports' no-signal pages; screen_brightness changes the number, not the panel (#1908, the reporter's agent and the owner at the TV).",
+      "hidden": [3, 4],
+      "ignoresScreenBrightness": true
+    },
+    {
       "models": ["MiTV_NSOP0", "MiTV-NSOP0"],
       "note": "Novatek, firmware 22.7.26.1365: real input sessions map 23/24/25 to HW6/5/4 (#563).",
       "labels": {"6": "HDMI 1", "5": "HDMI 2", "4": "HDMI 3", "3": "TV", "1": "DTMB", "0": "AV"},

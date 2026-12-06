@@ -1094,7 +1094,7 @@ object SystemProbe {
                 // which wakes it from standby as picking it in the TV's own list does; the port's
                 // only switches the picture (Sony BRAVIA XR90 with an Apple TV and a PS5, issue #259).
                 val cec = infos.firstOrNull { it.parentId == info.id }
-                val generic = genericRoute(cec ?: info, kind)
+                val generic = toTheTvApp(context, genericRoute(cec ?: info, kind))
                 // Mi TV 4's droidlogic ports, numbered by the firmware itself (see droidlogicSource).
                 val firmwareSource = if (xiaomi && kind == SourceKind.Hdmi) droidlogicSource(info.id, label, ::xiaomiHdmiOrder) else null
                 val intent = (if (xiaomi) xiaomiRoute(info, kind, label, profile, firmwareSource)?.takeIf { resolves(context, it) } else null)
@@ -1573,6 +1573,20 @@ object SystemProbe {
         // digital tuner the profile shows as DTMB (Redmi X50 MiTV-NSOP0, #738).
         label.contains("DVB", ignoreCase = true) -> true
         else -> hw == 0
+    }
+
+    /**
+     * The TV's own app for [intent] where an installed app answers it too: a file manager takes
+     * any content:// VIEW, so the tuners' channel link asked which app to use, the firmware's
+     * 信源播放 or ES File Explorer (OPPO OPPOCNM632, Android 9, issue #1908, the reporter's
+     * screenshots). Only where exactly one of those answering is a system app; unchanged otherwise.
+     */
+    private fun toTheTvApp(context: Context, intent: Intent): Intent {
+        val all = runCatching { context.packageManager.queryIntentActivities(intent, 0) }.getOrNull().orEmpty()
+        if (all.size < 2) return intent
+        val system = all.map { it.activityInfo.applicationInfo }.filter { it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }
+            .map { it.packageName }.distinct()
+        return if (system.size == 1) intent.setPackage(system.single()) else intent
     }
 
     private fun genericRoute(info: TvInputInfo, kind: SourceKind): Intent =
