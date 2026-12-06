@@ -29,7 +29,7 @@ enum class WeatherKind { Clear, PartlyCloudy, Cloudy, Fog, Rain, Snow, Thunder }
 
 /** [high] and [low] are today's, shown under the large clock; null in a reading saved by an older version. */
 data class WeatherNow(
-    val celsius: Int, val kind: WeatherKind, val day: Boolean, val high: Int? = null, val low: Int? = null,
+    val celsius: Double, val kind: WeatherKind, val day: Boolean, val high: Double? = null, val low: Double? = null,
     /** When it was read, in wall-clock millis. */
     val readAt: Long = 0L,
 )
@@ -87,12 +87,23 @@ object Weather {
         if (System.currentTimeMillis() - readAt < SHOWN_MS) {
             val kind = runCatching { WeatherKind.valueOf(prefs.getString("kind", null) ?: "") }.getOrNull()
             if (kind != null) now = WeatherNow(
-                prefs.getInt("celsius", 0), kind, prefs.getBoolean("day", true),
-                high = prefs.getInt("high", NONE).takeIf { it != NONE },
-                low = prefs.getInt("low", NONE).takeIf { it != NONE },
+                cachedTemperature("celsius") ?: 0.0, kind, prefs.getBoolean("day", true),
+                high = cachedTemperature("high"),
+                low = cachedTemperature("low"),
                 readAt = readAt,
             )
         }
+    }
+
+    // Read the rounded values saved by older versions until the next fetch.
+    private fun cachedTemperature(key: String): Double? =
+        prefs.getFloat("${key}_precise", Float.NaN).takeIf { it.isFinite() }?.toDouble()
+            ?: prefs.getInt(key, NONE).takeIf { it != NONE }?.toDouble()
+
+    /** A missing daily high or low clears the cached value. */
+    private fun SharedPreferences.Editor.saveTemperature(key: String, value: Double?) {
+        putInt(key, value?.roundToInt() ?: NONE)
+        putFloat("${key}_precise", value?.toFloat() ?: Float.NaN)
     }
 
     /**
@@ -182,11 +193,11 @@ object Weather {
                 now = reading.copy(readAt = at)
                 prefs.edit {
                     putLong("fetched_at", at)
-                    putInt("celsius", reading.celsius)
+                    saveTemperature("celsius", reading.celsius)
                     putString("kind", reading.kind.name)
                     putBoolean("day", reading.day)
-                    putInt("high", reading.high ?: NONE)
-                    putInt("low", reading.low ?: NONE)
+                    saveTemperature("high", reading.high)
+                    saveTemperature("low", reading.low)
                 }
             }
         }
@@ -233,9 +244,9 @@ object Weather {
         val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"))
         val current = json.getJSONObject("current")
         val daily = json.optJSONObject("daily")
-        fun today(key: String) = daily?.optJSONArray(key)?.optDouble(0)?.takeIf { !it.isNaN() }?.roundToInt()
+        fun today(key: String) = daily?.optJSONArray(key)?.optDouble(0)?.takeIf { it.isFinite() }
         return WeatherNow(
-            celsius = current.getDouble("temperature_2m").roundToInt(),
+            celsius = current.getDouble("temperature_2m"),
             kind = kindOf(current.getInt("weather_code")),
             day = current.optInt("is_day", 1) == 1,
             high = today("temperature_2m_max"),
@@ -304,13 +315,15 @@ object Weather {
      * looked up in Aerial's own list first, others (pinyin, places abroad) in Open-Meteo's geocoder.
      * False when there is no such place.
      */
-    suspend fun choose(name: String): Boolean {
+    suspend fun choose(name: String, language: String? = null): Boolean {
         val hit = withContext(Dispatchers.IO) {
             runCatching { Cities.find(app, name) }.onFailure { Log.w(TAG, "could not read the city list", it) }.getOrNull()
                 ?.let { Triple(it.lat, it.lon, it.name) }
                 ?: runCatching {
                     val q = URLEncoder.encode(name.trim(), "UTF-8")
-                    val results = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=10&language=zh&format=json"))
+                    val lang = language?.takeIf { it.matches(Regex("[a-z]{2}")) }
+                        ?: Locale.getDefault().language.ifBlank { "en" }
+                    val results = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=10&language=$lang&format=json"))
                         .optJSONArray("results")
                     val all = (0 until (results?.length() ?: 0)).map { results!!.getJSONObject(it) }
                     // The most populous of the name, a seat before a village where neither says: GeoNames
