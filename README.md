@@ -253,6 +253,8 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 创维 / 酷开 | 8S26 14U（sky918_14U，MStar） | Android 4.3 | ❌ Aerial Lite 能装能开，但主页键由固件的 `com.tianci.uiservice` 直接打开酷开桌面，不弹选择框，只能当普通 App 用（[#1529](https://github.com/pengchujin/aerial-tv/issues/1529)） |
 | 创维 / 酷开 | 8H83 M6（Hi3751V500） | Android 4.4 | ❌ Aerial Lite 能装能开，但主页键和开机都由固件按组件直接打开酷开桌面，选择框里没有第三方桌面（[#903](https://github.com/pengchujin/aerial-tv/issues/903)） |
 | 创维 / 酷开 | 8H57_H5 | Android 5.1 | ⚠️ 开机先转圈十几秒才进 Aerial（[#785](https://github.com/pengchujin/aerial-tv/issues/785)） |
+| 创维 | 55E6200（8S70_E6200，MStar） | Android 5.0.1 | ✅ 主页键、断电重启、待机、信号源、音量亮度、屏保、手机页都正常；主页键狂按时偶尔闪酷开桌面（[#1905](https://github.com/pengchujin/aerial-tv/issues/1905)） |
+| 创维 / 酷开 | 7S60_A5（m7221，1.9 GB） | Android 8.0 | ⚠️ 要 Agent 写 `filterHomeAlways`，之后主页键、开机都是 Aerial（按住音量只走一格）；无障碍只能由 Aerial 自己打开（[#1915](https://github.com/pengchujin/aerial-tv/issues/1915)） |
 | 创维 | 65M9（8H26_M9，Hi3751V553，1 GB） | Android 5.1.1 | ✅ 主页键、断电重启后回 Aerial；开机先出酷开桌面 15–25 秒；待机、信号源、屏保没测（[#1613](https://github.com/pengchujin/aerial-tv/issues/1613)） |
 | 创维 | 1AA46_D4（T963） | Android 9 | ✅（[#796](https://github.com/pengchujin/aerial-tv/issues/796)） |
 | 创维 / 酷开 | 1AA46_V58FP（T963） | Android 9 | ⚠️ 主页键接管正常；开机被固件拦下（`Boot Denial`，第三方 App 开机不准启动、`accessibility_enabled` 被清零），停在酷开首页，开机后打开一次 Aerial 就好（[#1891](https://github.com/pengchujin/aerial-tv/issues/1891)） |
@@ -302,6 +304,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 极米 | H3S、AG111（Product_ym01，m7642，pig_chivalrous） | Android 9 | ✅ H3S：全新装 Aerial 即可，1.97 起已适配，不用再设双规则；已经设过的，把 HOME 首选记录清空（宽窄都不写，步骤见 [docs/devices/xgimi-h3.md](docs/devices/xgimi-h3.md)）后重启最稳。原因：双 HOME 记录会被固件作废，作废后按主页键落到极米的选择框，没有 [#1523](https://github.com/pengchujin/aerial-tv/pull/1523) 就要卡安卓的 5 秒切换保护、中途闪一下原桌面。现在开机靠守护兜底（[#1449](https://github.com/pengchujin/aerial-tv/pull/1449)）、主页键靠 #1523，Aerial 前台 0.19–0.35 秒（[#1474](https://github.com/pengchujin/aerial-tv/issues/1474) 复测）。AG111 未复测 |
 | 极米 | H6 高亮定焦版（pig_chivalrous，m7642） | Android 9 | ✅ 冷开机先黑约 2 秒、再出极米的桌面选择框约 2 秒，之后进 Aerial（[#1868](https://github.com/pengchujin/aerial-tv/issues/1868)） |
 | 极米 | Halo 海外版（Android TV，Amlogic tl1） | Android 9 | ✅ 2.23 起可用（2.22 及以前每次打开 1 秒就崩，极米亮度接口在这台固件上 native 崩溃，报告人已确认修好）（[#1867](https://github.com/pengchujin/aerial-tv/issues/1867)） |
+| 极米 | RS30 Pro 国行（XGIMI TV DOHKO，horse_popular） | Android 14 | ✅ 主页键、断电重启、待机唤醒都回 Aerial；只靠守护时主页键先闪极米桌面，`set-home-activity` 设成默认桌面后不闪；信号源、音量亮度、屏保没测（[#1907](https://github.com/pengchujin/aerial-tv/issues/1907)） |
 | 极米 | H5（AG122，m7642，pig_chivalrous，固件 xgimi02292304） | Android 9 | ⚠️ 用安装命令装完后重启会黑屏（默认桌面记录被固件丢掉、开机卡住），ADB 打开一次极米桌面能恢复；报告人只留不带 DEFAULT 的规则加守护能开机进 Aerial（[笔记](docs/devices/xgimi-z7x.md)、[#1357](https://github.com/pengchujin/aerial-tv/issues/1357)） |
 | 极米 | Z6X 第四代（XK03U / ironman / m7221） | Android 8 | ⚠️ HDMI1 列表与切换已实测，未测视频输出；2GB 机型后台约 15–45 秒被杀、开机默认桌面被改回极米（[笔记](docs/devices/xgimi-xk03u-android8.md)） |
 | 极米 | H3、m7221 | Android 8 | ✅ 要用第三方工具打开 ADB；开机和屏保与 Z7X 一致（[笔记](docs/devices/xgimi-h3.md)） |
