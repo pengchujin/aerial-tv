@@ -33,6 +33,9 @@ import androidx.core.content.ContextCompat
  * - Hisense VIDAA laser sets: the light source's own 0..10 level, through PictureManager in the
  *   firmware's framework (see HisenseLaserPanel); screen_brightness changes there without moving
  *   the light source, so the row would otherwise open the picture settings (#1025 on a 75E8H).
+ * - JMGO / VIMGO projectors (VIMGO C1 Pro, mt5862, Android 9): the picture is the DLP light
+ *   engine, whose level the firmware's middleware keeps in its own settings table (see JmgoDlp);
+ *   screen_brightness is written and the picture stays where it was (issue #1887).
  * - Others: the standard Settings.System screen brightness, 0–255. Writing it needs the "modify
  *   system settings" app-op. Both are granted by tools/install.sh; without them Control Center
  *   opens the TV's own picture settings instead.
@@ -120,6 +123,9 @@ object Brightness {
         // XGIMI: the real brightness is the DLP light-engine level; the system screen_brightness
         // setting does not follow it (issue #241).
         SystemProbe.xgimiBrightnessLevel()?.let { return it }
+        // JMGO projectors: the light engine's level from the firmware middleware. Writing
+        // screen_brightness there is accepted and the picture does not move (issue #1887).
+        JmgoDlp.level(context)?.let { return it / 100f }
         // ChangHong TVOS panel backlight (mt5520_ll, Android 5.1). Only a TV with the TVOS class
         // enters this block: there a refused write switches the slider off, and a level it cannot
         // read keeps the existing path below. Every other TV goes straight on as before.
@@ -202,6 +208,16 @@ object Brightness {
             // Control Center's poll shows what it settled at — including where a TV drops the write.
             return if (SystemProbe.setXgimiBrightnessLevel(level)) next else current
         }
+        // JMGO: the projector's own ten notches, kept by its middleware as 0, 11, 22 ... 88, 100 —
+        // the levels its settings slider writes. Step those rather than 5%, which would land between
+        // two of them; the notch asked for is reported for the same reason as on XGIMI.
+        JmgoDlp.level(context)?.let { current ->
+            val notch = (current / 11 + 1).coerceIn(1, 10)
+            val next = (notch + direction).coerceIn(1, 10)
+            val value = if (next == 10) 100 else (next - 1) * 11
+            JmgoDlp.setLevel(context, value)
+            return value / 100f
+        }
         val current = level(context, probeSkyworth = false) ?: return null
         val percent = Math.round(current * 100)
         val next = stepPercent(percent, direction)
@@ -251,6 +267,59 @@ object Brightness {
             }
         }
         return level(context, probeSkyworth = false)
+    }
+}
+
+/**
+ * JMGO / VIMGO projectors' light engine. com.jmgo.middleware.projector.JmGODlpManager is on the
+ * boot class path, and get(512) / set(512, value) is exactly what the projector's own settings do
+ * for 投影亮度 (LightBean.setSeekLight in com.jmgo.setting.x): a ten-step level kept as
+ * 0, 11, 22 ... 88, 100, where 0 is the dimmest step and not a black screen — measured on a VIMGO
+ * C1 Pro (mt5862, Android 9, firmware 1.1.31.19) by stepping it both ways and watching the picture.
+ * The system screen_brightness is written there and the picture never moves (issue #1887).
+ *
+ * A plain app reaches it: the write was made from a locally signed APK with no permission, root or
+ * system signature, and moved the light engine. The firmware does refuse third-party writes to its
+ * own enabled_accessibility_services, but not to this service.
+ *
+ * Looked up once: a TV without the class must not pay a Class.forName per poll, and the middleware
+ * does not appear after boot.
+ */
+private object JmgoDlp {
+    /** The light engine's level in the middleware's settings table, as the projector writes it. */
+    private const val LEVEL = 512
+
+    private class Api(val manager: Any, val get: java.lang.reflect.Method, val set: java.lang.reflect.Method)
+
+    private var failed = false
+    private var cached: Api? = null
+
+    @Synchronized
+    private fun api(context: Context): Api? {
+        if (failed) return null
+        cached?.let { return it }
+        val api = runCatching {
+            val clazz = Class.forName("com.jmgo.middleware.projector.JmGODlpManager")
+            val manager = clazz.getMethod("getInstance", Context::class.java)
+                .invoke(null, context.applicationContext) ?: return@runCatching null
+            Api(
+                manager = manager,
+                get = clazz.getMethod("get", Int::class.javaPrimitiveType),
+                set = clazz.getMethod("set", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType),
+            )
+        }.getOrNull()
+        if (api == null) failed = true else cached = api
+        return api
+    }
+
+    fun level(context: Context): Int? {
+        val api = api(context) ?: return null
+        return runCatching { api.get.invoke(api.manager, LEVEL) as Int }.getOrNull()?.takeIf { it in 0..100 }
+    }
+
+    fun setLevel(context: Context, value: Int) {
+        val api = api(context) ?: return
+        runCatching { api.set.invoke(api.manager, LEVEL, value.coerceIn(0, 100)) }
     }
 }
 
