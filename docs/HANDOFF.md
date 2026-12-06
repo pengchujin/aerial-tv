@@ -16,7 +16,10 @@
   - PR：合 #1898（坚果 / 微果光机亮度 `JmGODlpManager` get/set(512)，c27ffaf）、#1899（安卓 5/6 用自带 Apple 根证书走 HTTPS 播航拍，38ec615；Apple 的 HTTP 现在一律 302 到 HTTPS）。**两个 PR 的合入回复等推送 main 时再发**。PR #1919（温度单位、AM/PM，草稿）是功能，回复了功能轮次再看。
   - 文档（9e61cdf）：README 中英加创维 55E6200、7S60_A5 ⚠️、极米 RS30 Pro ⚠️；skyworth-coocaa.md 记 8S70_E6200、7S60_A5（无障碍只能 Aerial 自己开、快捷键绑 Aerial）、50M9S 后续（cls 要全限定名、属性在 logd 前写回）、手机 ADB 工具在创维上授不了权（#1896）。
 - 验证：standard 单测 309 个全过（干净 worktree，只含已提交的 HEAD），Lite 编译通过；测试包 versionCode 181（versionName 2.24-test，只改在 `/tmp/aerial-wt`，**未提交**）。小米 MFTR0（install-multiple + APK 里的 `assets/aerial-dm/31.dm`，speed-profile / install-dm；注意 `baselineProfiles/*/…dm` 没有 manifest.json，安卓 14 报 `INSTALL_FAILED_BAD_DEX_METADATA`）：主页键从设置拉回、7 个信号源（HDMI 4 按档案隐藏）里打开 HDMI 1 / DTMB / AV 都对、照片屏保进出录屏 229 帧最暗 114.8 无黑帧、#1618 #1918 如上、`logcat -b crash` 没有 Aerial。TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）：selftest 守护、主页键从浏览器 0.4 s、7 个信号源、航拍屏保进出截图正常，两个 walleve 服务不变。安卓 5 模拟器（aerial21）：#1899 的 HTTPS 下载正常，没有证书错误，影片因模拟器软解不支持 High@4.0 报 `DECODING_FAILED`，播放本身没验证。**现在两台装的是测试包 181，下次发版 versionCode ≥ 182，Lite 改过（SystemIntents）≥ 49**。
-- 等户主定：#1839（TCL 2026100921 固件内置 `neverFilterKeys`，代价是从别的 App 按主页键先出 TCL 桌面约 0.4 s）；#1518 一组（酷开内置 `filterHomeAlways`，#1915 #1731 #1836 #1546）。#1896 户主 2026-12-06 定：官网、README、agent.md 里「没有电脑可以用甲壳虫 ADB 助手、超级小爱」的说明先保留（10-23 PR #32 加的，比「不推荐其他 App」的规则早），巡检时不再当成违规提出。
+- **户主还在考虑 / 观察（2026-12-06），先不做，巡检时不必再问**：
+  - #1839 TCL V751 固件（V8-T653T11-LF1V751 / 2026100921）按固件内置 `neverFilterKeys`。好处：待机后电源键一次点亮（守护过滤按键时电源键经 system_server 重新注入，`interceptStrWakeup` 判成非法、整机又挂起，要隔 9–22 秒按第二次；两位报告人用 ADB 写这个开关后各两轮都一次点亮）。代价：主页键交给系统，从别的 App 按先闪 TCL 桌面约 0.4 s，在 Aerial 首页按约 0.9 s 才回来。过滤开着时所有键都被重新注入，没法只放过电源键。不内置时两位报告人已经用 ADB 写着。
+  - #1518 一组（#1915 7S60_A5、#1731 6H70_M9S、#1836 8R720_A5FP、#1546，以及 8H57_H5 / 8H26_M9）按型号内置 `filterHomeAlways`。好处：主页键直接回 Aerial，不再闪酷开桌面（一般 0.2–0.9 s，50M9S 从别的 App 按会卡在酷开桌面 7–20 s），7S60_A5 开机也稳；报告人都已用 ADB 实测有效。代价：P7F、7T633、7S60_A5 上按住音量只走一格（8H57_H5 / 8H26_M9 照常连续，8R39_K5C 本来就没有这个代价）；所有键经系统重新注入，新机型有未知风险；固件杀 Aerial 进程的机型（7S72_A4 的 SkyLowMem）没用。
+- #1896 户主 2026-12-06 定：官网、README、agent.md 里「没有电脑可以用甲壳虫 ADB 助手、超级小爱」的说明先保留（10-23 PR #32 加的，比「不推荐其他 App」的规则早），巡检时不再当成违规提出。
 - 没做完：#1410 图标全黑（1024 px 图标的测试 APK 没签名、缺 dex，装不上，没复现）；#1900 Lite 夏普 4.4.2 航拍黑屏在等完整日志。
 
 ## 现状（2026-12-04 发版）
