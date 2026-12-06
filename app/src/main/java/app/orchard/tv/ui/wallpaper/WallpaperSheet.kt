@@ -78,6 +78,8 @@ import app.orchard.tv.update.Updates
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.ClockHours
+import app.orchard.tv.settings.TemperatureUnit
+import app.orchard.tv.ui.home.temperatureText
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.FocusStyle
@@ -284,13 +286,23 @@ fun WallpaperSheet(
                     )
                     Choices(
                         R.string.st_clock_hours, stringResource(R.string.st_clock_hours_hint), note,
-                        listOf(ClockHours.System to R.string.st_clock_hours_system, ClockHours.H24 to R.string.st_clock_hours_24, ClockHours.H12 to R.string.st_clock_hours_12),
+                        listOf(
+                            ClockHours.System to R.string.st_clock_hours_system,
+                            ClockHours.H24 to R.string.st_clock_hours_24,
+                            ClockHours.H12 to R.string.st_clock_hours_12,
+                            ClockHours.H12WithPeriod to R.string.st_clock_hours_period,
+                        ),
                         AerialSettings.clockHours, AerialSettings::chooseClockHours,
                     )
                     Choices(
                         R.string.wp_weather, null, note,
                         listOf(true to R.string.st_on, false to R.string.st_off),
                         AerialSettings.showWeather, AerialSettings::chooseShowWeather,
+                    )
+                    Choices(
+                        R.string.st_temperature_unit, null, note,
+                        TemperatureUnit.entries.map { it to if (it == TemperatureUnit.Celsius) R.string.st_celsius else R.string.st_fahrenheit },
+                        AerialSettings.temperatureUnit, AerialSettings::chooseTemperatureUnit,
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -761,7 +773,7 @@ private fun WeatherValue() {
         )
     }
     BasicText(
-        if (w != null) listOfNotNull(place, stringResource(R.string.weather_temperature, w.celsius) + " $kind").joinToString(" · ") else stringResource(R.string.wp_weather_none),
+        if (w != null) listOfNotNull(place, temperatureText(w.celsius) + " $kind").joinToString(" · ") else stringResource(R.string.wp_weather_none),
         style = Type.Body.copy(color = Palette.SecondaryLabel),
         modifier = Modifier.padding(end = 8.dp),
     )

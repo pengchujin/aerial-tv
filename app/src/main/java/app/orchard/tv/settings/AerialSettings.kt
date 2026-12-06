@@ -13,6 +13,7 @@ import app.orchard.tv.guard.GuardSetup
 import app.orchard.tv.system.DeviceClass
 import app.orchard.tv.wallpaper.AerialQuality
 import java.security.MessageDigest
+import kotlin.math.roundToInt
 
 /**
  * How the focused app shows itself, named after tvOS's Accessibility > Increase Contrast > Focus Style.
@@ -62,10 +63,23 @@ enum class Effects(val key: String) {
  * (TCL 65S515D, issue #15).
  */
 enum class ClockHours(val key: String) {
-    System("system"), H24("24"), H12("12");
+    System("system"), H24("24"), H12("12"), H12WithPeriod("12-period");
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: System
+    }
+}
+
+enum class TemperatureUnit(val key: String, val symbol: String) {
+    Celsius("celsius", "°C"), Fahrenheit("fahrenheit", "°F");
+
+    fun degrees(celsius: Double): Int = when (this) {
+        Celsius -> celsius.roundToInt()
+        Fahrenheit -> (celsius * 9 / 5 + 32).roundToInt()
+    }
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Celsius
     }
 }
 
@@ -174,6 +188,7 @@ object AerialSettings {
 
     /** The weather beside the clock; off for those who want the time alone (issue #472). */
     var showWeather by mutableStateOf(true); private set
+    var temperatureUnit by mutableStateOf(TemperatureUnit.Celsius); private set
 
     /**
      * The time over Aerial's aerial and photo screensavers (issue #240: TCL's firmware puts its own
@@ -261,6 +276,7 @@ object AerialSettings {
         chosenAllNames = prefs.getBoolean("show_all_names", false)
         wallpaperAlwaysMoves = prefs.getBoolean("wallpaper_always_moves", false)
         showWeather = prefs.getBoolean("show_weather", true)
+        temperatureUnit = TemperatureUnit.of(prefs.getString("temperature_unit", null))
         screensaverClock = prefs.getBoolean("screensaver_clock", true)
         screensaverCaption = prefs.getBoolean("screensaver_caption", true)
         // Before 1.28 this was on or off; on meant whichever sounds Aerial played.
@@ -383,6 +399,11 @@ object AerialSettings {
     fun chooseShowWeather(on: Boolean) {
         showWeather = on
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("show_weather", on) }
+    }
+
+    fun chooseTemperatureUnit(unit: TemperatureUnit) {
+        temperatureUnit = unit
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("temperature_unit", unit.key) }
     }
 
     fun chooseScreensaverClock(on: Boolean) {

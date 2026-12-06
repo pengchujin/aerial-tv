@@ -18,6 +18,8 @@ import app.orchard.tv.apps.SourceDevice
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.ClockHours
+import app.orchard.tv.settings.TemperatureUnit
 import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
@@ -109,7 +111,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     json(state())
                 }
                 session.method == Method.POST && path == "/api/setting" -> {
-                    // The few on/off settings the phone page shows, as Personalize does.
+                    // Share the same preferences as the TV Personalize panel.
                     val f = form(session)
                     val on = f["on"] == "1"
                     val known = when (f["key"]) {
@@ -117,6 +119,12 @@ class PhoneServer private constructor(private val context: Context, private val 
                         "showWeather" -> { onMain { AerialSettings.chooseShowWeather(on) }; true }
                         "screensaverClock" -> { onMain { AerialSettings.chooseScreensaverClock(on) }; true }
                         "screensaverCaption" -> { onMain { AerialSettings.chooseScreensaverCaption(on) }; true }
+                        "clockHours" -> ClockHours.entries.firstOrNull { it.key == f["value"] }?.let {
+                            onMain { AerialSettings.chooseClockHours(it) }; true
+                        } ?: false
+                        "temperatureUnit" -> TemperatureUnit.entries.firstOrNull { it.key == f["value"] }?.let {
+                            onMain { AerialSettings.chooseTemperatureUnit(it) }; true
+                        } ?: false
                         else -> false
                     }
                     json(state().put("saved", known))
@@ -226,8 +234,9 @@ class PhoneServer private constructor(private val context: Context, private val 
                     json(state())
                 }
                 session.method == Method.POST && path == "/api/weather/city" -> {
-                    val name = form(session)["name"].orEmpty()
-                    val found = name.isNotBlank() && runBlocking(Dispatchers.Main) { Weather.choose(name) }
+                    val fields = form(session)
+                    val name = fields["name"].orEmpty()
+                    val found = name.isNotBlank() && runBlocking(Dispatchers.Main) { Weather.choose(name, fields["language"]) }
                     json(state().put("found", found))
                 }
                 session.method == Method.POST && path == "/api/weather/auto" -> {
@@ -266,6 +275,8 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("kids", kidsState())
             .put("wallpaperAlwaysMoves", AerialSettings.wallpaperAlwaysMoves)
             .put("showWeather", AerialSettings.showWeather)
+            .put("clockHours", AerialSettings.clockHours.key)
+            .put("temperatureUnit", AerialSettings.temperatureUnit.key)
             .put("screensaverClock", AerialSettings.screensaverClock)
             .put("screensaverCaption", AerialSettings.screensaverCaption)
             .put("wallpapers", list)
@@ -316,7 +327,14 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("weather", JSONObject().apply {
                 put("place", Weather.place ?: "")
                 put("chosen", Weather.chosen)
-                Weather.now?.let { put("celsius", it.celsius); put("kind", it.kind.name.lowercase()); put("day", it.day) }
+                Weather.now?.let {
+                    val unit = AerialSettings.temperatureUnit
+                    put("celsius", TemperatureUnit.Celsius.degrees(it.celsius))
+                    put("temperature", unit.degrees(it.celsius))
+                    put("unit", unit.symbol)
+                    put("kind", it.kind.name.lowercase())
+                    put("day", it.day)
+                }
             })
     }
 

@@ -175,20 +175,29 @@ fun rememberNow(): State<LocalDateTime> {
 }
 
 /**
- * The time, 24- or 12-hour as chosen in Personalize ([ClockHours]). 12-hour time has no AM/PM, as on
- * tvOS and the iPhone's lock screen: the screensaver's clock takes over from Home's, and the two
- * must read the same.
+ * Home, Control Center and the screensaver share the clock format selected in Personalize.
  */
 @Composable
 fun timeText(now: LocalDateTime): String {
-    val twelve = twelveHour(LocalContext.current, AerialSettings.clockHours)
-    return now.format(DateTimeFormatter.ofPattern(if (twelve) "h:mm" else "H:mm"))
+    val hours = AerialSettings.clockHours
+    val pattern = when {
+        hours == ClockHours.H12WithPeriod -> if (Locale.getDefault().language == "zh") "a h:mm" else "h:mm a"
+        twelveHour(LocalContext.current, hours) -> "h:mm"
+        else -> "H:mm"
+    }
+    return now.format(DateTimeFormatter.ofPattern(pattern))
+}
+
+@Composable
+fun temperatureText(celsius: Double): String {
+    val unit = AerialSettings.temperatureUnit
+    return stringResource(R.string.weather_temperature, unit.degrees(celsius), unit.symbol)
 }
 
 /** Whether to show 12-hour time: as chosen, or as the TV is set (24-hour where it says nothing). */
 fun twelveHour(context: Context, hours: ClockHours): Boolean = when (hours) {
     ClockHours.H24 -> false
-    ClockHours.H12 -> true
+    ClockHours.H12, ClockHours.H12WithPeriod -> true
     ClockHours.System -> runCatching { android.provider.Settings.System.getString(context.contentResolver, android.provider.Settings.System.TIME_12_24) }.getOrNull() == "12"
 }
 
@@ -699,14 +708,14 @@ fun ShelfClock(
         val atMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         Weather.shown(atMs)?.takeIf { AerialSettings.showWeather }?.let { w ->
             val place = Weather.place?.takeIf { it.length <= 12 }
-            val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low, w.high, w.low) else null
+            val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low, temperatureText(w.high), temperatureText(w.low)) else null
             val age = Weather.hoursOld(w, atMs)?.let { stringResource(R.string.weather_hours_ago, it) }
             val detail = listOfNotNull(place, stringResource(conditionName(w.kind)), range, age).joinToString(" · ")
             Row(aside.padding(top = 18.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
                 GlyphIcon(glyphFor(w), Color.White, 18.dp, Modifier.padding(end = 7.dp))
                 BasicText(
                     buildAnnotatedString {
-                        append(stringResource(R.string.weather_temperature, w.celsius))
+                        append(temperatureText(w.celsius))
                         withStyle(second) { append("  $detail") }
                     },
                     style = Type.ClockDetail.copy(shadow = shadow),
@@ -838,7 +847,7 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
             GlyphIcon(glyphFor(w), dim, 18.dp, aside.padding(start = 16.dp, end = 6.dp))
             val place = Weather.place?.takeIf { it.length <= 12 }
             val age = Weather.hoursOld(w, atMs)?.let { " · " + stringResource(R.string.weather_hours_ago, it) }.orEmpty()
-            BasicText(listOfNotNull(place, stringResource(R.string.weather_temperature, w.celsius)).joinToString(" ") + age, style = Type.Headline.copy(color = dim, shadow = shadow), modifier = aside)
+            BasicText(listOfNotNull(place, temperatureText(w.celsius)).joinToString(" ") + age, style = Type.Headline.copy(color = dim, shadow = shadow), modifier = aside)
         }
     }
 }
