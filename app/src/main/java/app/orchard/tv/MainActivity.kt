@@ -1221,6 +1221,11 @@ class MainActivity : ComponentActivity() {
         try {
             FilmAfterInput.noteOpened(this, app.launchIntent())
             if (app.source != null) allowInputThroughHome(app.launchIntent())
+            // Xiaomi's children's desk is a screen of PatchWall: the guard, which reads the
+            // firmware's running_package_name, took com.mitv.tvhome coming up for a Home press and
+            // brought Aerial back 0.2 s after the tile opened it (MiTV-MFFU0, issue #1918, the
+            // reporter's log; MiTV-MFTR0 the same). Opened on purpose, like PatchWall's own tile.
+            if (app.shortcut != null) allowInputThroughHome(app.launchIntent())
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
         } catch (e: Exception) {
@@ -1291,10 +1296,11 @@ class MainActivity : ComponentActivity() {
     /**
      * An input opened through an activity that is also one of the TV's Homes, which the guard
      * would take for the stock launcher and close: JMGO H931's com.jmgo.tv/.MainActivity tunes the
-     * input and is a Home candidate as well (issue #1481). Opened on purpose, like its tile.
+     * input and is a Home candidate as well (issue #1481). Opened on purpose, like its tile. Also a
+     * place inside the stock launcher (Apps.shortcuts), which names only the package.
      */
     private fun allowInputThroughHome(intent: Intent) {
-        val pkg = intent.component?.packageName ?: return
+        val pkg = intent.component?.packageName ?: intent.`package` ?: return
         if (pkg != packageName && isHomeApp(pkg)) HomeGuardService.allowStockLauncher(this)
     }
 

@@ -349,8 +349,9 @@ object AppCatalog {
      * Places inside firmware apps worth a tile of their own. Xiaomi's children's mode lives in
      * PatchWall, which owners otherwise never open: it is where the children's channel is, and the
      * reason to go back to PatchWall at all in a home with Aerial (issue #332). Started directly
-     * (KidsHomeActivity on MiTV-MFTR0), it is not PatchWall's home screen, so Home Guard leaves it
-     * in front; Home comes back to Aerial.
+     * (KidsHomeActivity on MiTV-MFTR0), it is not PatchWall's home screen; MainActivity still marks
+     * it opened on purpose, as the guard can see only its package (issue #1918). Home comes back to
+     * Aerial.
      */
     private fun shortcuts(context: Context, pm: PackageManager): List<AppEntry> {
         val kids = Intent("android.intent.action.ENTER_KIDS_MODE").setPackage("com.mitv.tvhome")
