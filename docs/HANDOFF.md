@@ -16,7 +16,7 @@
   - PR：合 #1898（坚果 / 微果光机亮度 `JmGODlpManager` get/set(512)，c27ffaf）、#1899（安卓 5/6 用自带 Apple 根证书走 HTTPS 播航拍，38ec615；Apple 的 HTTP 现在一律 302 到 HTTPS）。**两个 PR 的合入回复等推送 main 时再发**。PR #1919（温度单位、AM/PM，草稿）是功能，回复了功能轮次再看。
   - 文档（9e61cdf）：README 中英加创维 55E6200、7S60_A5 ⚠️、极米 RS30 Pro ⚠️；skyworth-coocaa.md 记 8S70_E6200、7S60_A5（无障碍只能 Aerial 自己开、快捷键绑 Aerial）、50M9S 后续（cls 要全限定名、属性在 logd 前写回）、手机 ADB 工具在创维上授不了权（#1896）。
 - 验证：standard 单测 309 个全过（干净 worktree，只含已提交的 HEAD），Lite 编译通过；测试包 versionCode 181（versionName 2.24-test，只改在 `/tmp/aerial-wt`，**未提交**）。小米 MFTR0（install-multiple + APK 里的 `assets/aerial-dm/31.dm`，speed-profile / install-dm；注意 `baselineProfiles/*/…dm` 没有 manifest.json，安卓 14 报 `INSTALL_FAILED_BAD_DEX_METADATA`）：主页键从设置拉回、7 个信号源（HDMI 4 按档案隐藏）里打开 HDMI 1 / DTMB / AV 都对、照片屏保进出录屏 229 帧最暗 114.8 无黑帧、#1618 #1918 如上、`logcat -b crash` 没有 Aerial。TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）：selftest 守护、主页键从浏览器 0.4 s、7 个信号源、航拍屏保进出截图正常，两个 walleve 服务不变。安卓 5 模拟器（aerial21）：#1899 的 HTTPS 下载正常，没有证书错误，影片因模拟器软解不支持 High@4.0 报 `DECODING_FAILED`，播放本身没验证。**现在两台装的是测试包 181，下次发版 versionCode ≥ 182，Lite 改过（SystemIntents）≥ 49**。
-- 等户主定：#1839（TCL 2026100921 固件内置 `neverFilterKeys`，代价是从别的 App 按主页键先出 TCL 桌面约 0.4 s）；#1518 一组（酷开内置 `filterHomeAlways`，#1915 #1731 #1836 #1546）；#1896（官网 / agent.md 推荐手机 ADB 工具，和「不推荐其他 App」的规则有出入，在创维上也不好用）。
+- 等户主定：#1839（TCL 2026100921 固件内置 `neverFilterKeys`，代价是从别的 App 按主页键先出 TCL 桌面约 0.4 s）；#1518 一组（酷开内置 `filterHomeAlways`，#1915 #1731 #1836 #1546）。#1896 户主 2026-12-06 定：官网、README、agent.md 里「没有电脑可以用甲壳虫 ADB 助手、超级小爱」的说明先保留（10-23 PR #32 加的，比「不推荐其他 App」的规则早），巡检时不再当成违规提出。
 - 没做完：#1410 图标全黑（1024 px 图标的测试 APK 没签名、缺 dex，装不上，没复现）；#1900 Lite 夏普 4.4.2 航拍黑屏在等完整日志。
 
 ## 现状（2026-12-04 发版）
