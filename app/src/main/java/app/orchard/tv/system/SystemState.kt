@@ -1095,7 +1095,9 @@ object SystemProbe {
                 // only switches the picture (Sony BRAVIA XR90 with an Apple TV and a PS5, issue #259).
                 val cec = infos.firstOrNull { it.parentId == info.id }
                 val generic = genericRoute(cec ?: info, kind)
-                val intent = (if (xiaomi) xiaomiRoute(info, kind, label, profile)?.takeIf { resolves(context, it) } else null)
+                // Mi TV 4's droidlogic ports, numbered by the firmware itself (see droidlogicSource).
+                val firmwareSource = if (xiaomi && kind == SourceKind.Hdmi) droidlogicSource(info.id, label, ::xiaomiHdmiOrder) else null
+                val intent = (if (xiaomi) xiaomiRoute(info, kind, label, profile, firmwareSource)?.takeIf { resolves(context, it) } else null)
                     // TCL's own inputs go to TCL's player before the generic intent: a file manager
                     // answers any content:// VIEW (with the provider's cursor type), so the
                     // passthrough intent "resolved" and every source tile opened Solid Explorer
@@ -1112,7 +1114,7 @@ object SystemProbe {
                     ?.takeIf { it.isNotBlank() && !GENERIC_CEC_NAME.matches(it) }
                 TvSource(
                     id = info.id,
-                    label = hw(info.id)?.let { profile.labels[it] } ?: label,
+                    label = firmwareSource?.let { "HDMI ${it - 22}" } ?: hw(info.id)?.let { profile.labels[it] } ?: label,
                     kind = kind,
                     connected = device != null || state == TvInputManager.INPUT_STATE_CONNECTED && kind != SourceKind.Tuner,
                     deviceName = device,
@@ -1488,7 +1490,24 @@ object SystemProbe {
 
     fun hw(id: String): Int? = Regex("/HW(\\d+)$").find(id)?.groupValues?.get(1)?.toIntOrNull()
 
-    private fun xiaomiRoute(info: TvInputInfo, kind: SourceKind, label: String, profile: DeviceProfile): Intent? {
+    /**
+     * The player's source id for one of droidlogic's HDMI inputs on a Xiaomi TV, from the
+     * firmware's own hdmiN_order for the port the input's service names (Hdmi1InputService,
+     * labelled "HDMI1"), or null. Mi TV 4 boards wire droidlogic's ports to the panel's in
+     * different orders, even on one firmware: Hdmi3InputService/HW7 is panel HDMI 1 (source 23)
+     * on 22.8.15 and 22.11 (#592 #584 #514), Hdmi1InputService/HW5 is on a 22.10.20.3354 board
+     * (MiTV4-ANSM0, #1906: hdmi1_order 23, source 23 shows that port's picture, the profile's 25
+     * found nothing), and hdmi1_order was 25 = panel HDMI 3 on 20.3.9 and 22.8.15 (#874 #923).
+     * Every one of those agrees with the order, so it goes ahead of the model's profile. Only
+     * 23–25, the three ports these TVs have.
+     */
+    internal fun droidlogicSource(id: String, label: String, order: (Int) -> String?): Int? {
+        if (!id.startsWith("com.droidlogic.tvinput/") || hw(id) == null) return null
+        val port = Regex("HDMI\\s*(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return order(port)?.trim()?.toIntOrNull()?.takeIf { it in 23..25 }
+    }
+
+    private fun xiaomiRoute(info: TvInputInfo, kind: SourceKind, label: String, profile: DeviceProfile, firmwareSource: Int? = null): Intent? {
         val n = hw(info.id) ?: return null
         return when (kind) {
             // MediaTek hardware ids HW5.. map onto Xiaomi's source ids 23.. for HDMI. Models whose
@@ -1498,7 +1517,7 @@ object SystemProbe {
                 .setComponent(ComponentName(XIAOMI_PLAYER, "$XIAOMI_PLAYER.ExternalSourceActivity"))
                 .putExtra(
                     "input",
-                    profile.xiaomiSourceIds[n] ?: xiaomiConfiguredSource(label)
+                    firmwareSource ?: profile.xiaomiSourceIds[n] ?: xiaomiConfiguredSource(label)
                         ?: profile.xiaomiFallbackSourceIds[n] ?: (n + 18),
                 )
             // DP and USB-C numbers do not follow the HDMI ones (#62), so only models whose numbers
