@@ -746,6 +746,19 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Home's bounce did not bring Aerial back in time: the film lets its decoder go as usual. */
+    /**
+     * Hisense: Home back in front with the firmware still on HDMI (HisenseSources.releaseToAndroid).
+     * Asked twice after a resume: once the window is in, and again after the stock launcher, which
+     * may flash up on the way back, has had its moment to select the input again.
+     */
+    private val releaseInput = Runnable {
+        if (!vm.resumed || Wallpapers.sourceInput != null) return@Runnable
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (vm.resumed) HisenseSources.releaseToAndroid(app)
+        }
+    }
+
     private val endHomeBounce = Runnable {
         if (vm.homeBounce) DiagLog.i("not back from Home's bounce; the film lets go")
         vm.homeBounce = false
@@ -1142,6 +1155,11 @@ class MainActivity : ComponentActivity() {
             }, FALLBACK_FOCUS_MS)
         }
         GuardSetup.rebindForJmgoKeys(this)
+        if (HisenseSources.switchesThroughTransition(this)) {
+            idleHandler.removeCallbacks(releaseInput)
+            idleHandler.postDelayed(releaseInput, 150)
+            idleHandler.postDelayed(releaseInput, 850)
+        }
     }
 
     override fun onPause() {
@@ -1164,6 +1182,7 @@ class MainActivity : ComponentActivity() {
         }
         idleHandler.removeCallbacks(showScreensaver)
         idleHandler.removeCallbacks(dreamCheck)
+        idleHandler.removeCallbacks(releaseInput)
         // From Android 11 the dream is an activity: paused while waiting for it, it showed, and its
         // first frame says whether in time (dreamShowedAfter).
         dreamChecking = false

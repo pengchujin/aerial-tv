@@ -61,4 +61,17 @@ class HisenseSourcesTest {
         override fun sendBroadcast(intent: Intent) { broadcasts += Intent(intent) }
         override fun startActivity(intent: Intent) { activities += Intent(intent) }
     }
+
+    @Test
+    fun androidSourcesAreToldFromInputs() {
+        // Measured ids on Hisense sets: 2305 storage, 2561/2562 custom; HDMI 1281..1283, AV 513.
+        for (id in intArrayOf(2305, 2561, 2562)) assertTrue(HisenseSources.isAndroidSource(id))
+        for (id in intArrayOf(257, 513, 1025, 1281, 1282, 1283)) assertFalse(HisenseSources.isAndroidSource(id))
+    }
+
+    @Test
+    fun noReleaseWithoutTheNativeServices() {
+        assertFalse(HisenseSources.releaseToAndroid(context))
+    }
+
 }

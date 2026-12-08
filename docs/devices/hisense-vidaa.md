@@ -309,3 +309,11 @@ adb shell settings put global adb_enabled 0
 ## HZ32E35A（MSD6A348，安卓 4.4.4，Aerial Lite）：拔电冷启动后整机没声音（#1880，待验证）
 
 报告人：Lite 当默认桌面时，拔电再开机先在聚好看启动画面停约一分钟，进 Lite 后整机没声音（原桌面里也没有），切一次信号源就恢复；卸载 Lite 后正常。没声音时安卓这边全正常（未静音、15/15、ALSA 在消费数据）。日志里海信 `com.jamdeo.systemui.internal.FactoryModeManager` 一直在等默认桌面：`checkDefaultHomeActivityLaunched() for component=com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`、`DefaultHomeActivity has not been launched, wait until it gets up!`，循环不停。推测海信开机的收尾（含功放通路）要等聚好看的主页起来一次。已请报告人没声音时用 ADB 打开一次聚好看主页看声音会不会回来；回来的话，Lite 可以在这类海信上开机后先让聚好看起来一次。没有这台，没验证。
+
+## H43E3A（VIDAA_TV，MSD6A648，安卓 6，Aerial 2.25）：从 HDMI 回来闪画面、别的 App 硬解失败；面板背光 0..30（2026-12-08，报告人逆向 + 实测，私下发来的报告）
+
+- **HDMI 不释放**：海信 `AppSwitchManager`（`com.hisense.tv.tiletransition`）只在自家 Tile 切换离开信号源时把源切回 Android（`STEP-3A SET INPUT SOURCE:2562`）。从 `com.jamdeo.tv.livetv` 按返回、或守护直接拉起 Aerial，都跳过这一步，中间件停在 HDMI（`1281` / `1282`）：窗口切换时透出约 250 ms 的 HDMI 实时画面；`TVMW` 一直占着 `RMAllocator` type 12（`TV un-release !!!`），BV、HGhubX 的 `OMX.MS.AVC/HEVC.Decoder` 从 CMA 拿不到约 108 MiB（`cma pool get memory fail` / `Vdec Init Failed`），要进一次海信媒体中心再出来才好。
+- **释放办法**：`com.jamdeo.tv.service/.SourceService` 导出、不要权限，`ISourceRemoteService` 的 `getCurrentInputSource`（tx 2）/ `setCurrentInputSource`（tx 1）。当前源高字节是 `0x09`（2305 存储）或 `0x0A`（2562 自定义）就是 Android 自己，否则切到 2562（不行再 2305）。报告人用自己的 App 从 HDMI2 拉起 Aerial 后切 1282 → 2562：不再闪，BV / HGhubX 马上出画，再切回 HDMI 声音画面正常。
+- main 上（2.26 之后）：`HisenseSources.releaseToAndroid`，Aerial 回到前台 150 ms 和 850 ms 各查一次（第二次兜住原桌面一闪后 `AppSwitchManager` 又写回 HDMI）；先用 `SourceManager` 反射，没有方法再用原始事务；3 秒内刚开过信号源、或主页壁纸是信号源时不做；只在有 tiletransition 服务的电视上排队。**没真机验证**。
+- **面板背光**：`com.jamdeo.tv.service/.ConfigurationService`（`IConfigurationRemoteService`，导出、不要权限）。`OPTION_BACKLIGHT_MODE = 0x03000016`、`OPTION_CUSTOM_BACKLIGHT = 0x03000017`；`getConfig`（tx 2）写 `source, option, 1`，回 `非 0, type, int`；`setConfig`（tx 1）写 `source, option, 1, 1(INT), value`，回 `非 0`。`libhs_dtv_middleware.so` 的 `HsEnergy::SetBacklightUserValue` 只收 0..30、且背光模式必须是 0（用户），所以写之前先把模式切 0；0 也有最低 PWM，不会黑屏。实测 25 → pwm 138、30 → 255，22–91 ms 生效。
+- main 上（2.26 之后）：`VidaaBacklight`，只在有 `/system/lib/hsmwlibs/libhs_dtv_middleware.so` 和 ConfigurationService 时接管（别的 VIDAA 的选项量程可能不同）；控制中心亮度行显示电视自己的 0–30 档、一下一档，开着时 700 ms 轮询（同激光机）。Lite 同步。**没真机验证**，单测用假服务核对了报文顺序。

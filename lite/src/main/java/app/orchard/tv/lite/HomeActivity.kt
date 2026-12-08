@@ -68,6 +68,8 @@ class HomeActivity : Activity(), HomeView.Host {
         AppNames.init(this)
         Weather.init(this)
         Sounds.init(this)
+        // Control Center reads brightness on the main thread: bind Hisense's services ahead of it.
+        VidaaBacklight.warm(this)
         layout = LayoutStore(this)
         migrateOldLayout()
         root = FrameLayout(this)

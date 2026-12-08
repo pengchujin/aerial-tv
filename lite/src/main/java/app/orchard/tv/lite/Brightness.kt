@@ -48,6 +48,8 @@ object Brightness {
         if (hidden(context)) return null
         // Hisense laser: the light source's own level, which screen_brightness does not touch.
         HisenseLaserPanel.level(context)?.let { return it }
+        // Hisense VIDAA on the MStar middleware: the panel's own 0..30 backlight (VidaaBacklight).
+        VidaaBacklight.level(context)?.let { return it }
         // TCL MS901 / MStar ONLY: read the TV's own brightness store, not the picture SDK's
         // getBacklight() (that one returns a scaled MStar register, not a percentage). Every
         // other TV falls through to the original branches below, byte for byte unchanged.
@@ -81,6 +83,11 @@ object Brightness {
             val next = HisenseLaserPanel.step(current, direction)
             HisenseLaserPanel.setLevel(context, next)
             return next
+        }
+        // Hisense VIDAA backlight: one of the panel's own 31 notches a step.
+        VidaaBacklight.level(context)?.let { current ->
+            val next = VidaaBacklight.step(current, direction)
+            return if (VidaaBacklight.setLevel(context, next)) next else current
         }
         val current = level(context) ?: return null
         val percent = Math.round(current * 100)
