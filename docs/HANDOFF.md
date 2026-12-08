@@ -2,6 +2,18 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-08 巡检）
+
+- **2026-12-08 全量巡检**（记录 `local/triage/2026-12-08-full.md`，回复 `replies-2026-12-08.py`，37 条已发）：343 issue / 72 PR，新 issue 29 个，有新回复 28 个，最后是用户发言的 72 个逐个读过（含 #1924 附件、#1913 #1880 的日志）。关了 10 个：#1916 #1906 #1887 用户确认 2.25 修好；#1942 #1926 实测结果进 README 后关；#1923 文档补进 README 后关；#1930 和 #1929 重复；#1927 是别人改包名的 HaloTV，不是我们的版本。复查时没有新 issue，剩下 35 个用户最后发言的都是之前定了不回的，#1839 等户主。**以下都在 main 上、没发版、没推送**：
+  - **#1945 乐视 X4-50（安卓 6）取不到静帧**（a4ad627，`FilmKeyFrameTest`）：H.264 软解只有 `OMX.google.ffh264.decoder`，不在名单 → 名单都没有时再试电视列出的、能解该格式的 `OMX.google.*` / `c2.android.*`。没真机。
+  - **#1947 Fire TV 一体机 AFTTOR001 设置打不开**（edf6a28）：`ACTION_SETTINGS` 是 CTS 空壳，叫出亚马逊原桌面后被守护拉回 → 先开 `com.amazon.tv.launcher/.ui.MainSettingsActivity`（报告人 adb 实测停得住）。HDMI 切不了：Fire OS 重定向第三方 passthrough、切输入要亚马逊签名权限，回复说明做不了。没真机。
+  - **#1924 坚果 K637CN（安卓 13）standard 任务不可见**（aa22a2f）：见 [jmgo-s621.md](devices/jmgo-s621.md)。按功能（`com.jmgo.launcher` + 安卓 13）用 HOME intent 拉回，报告人写死型号固件号的补丁没合。没真机。
+  - **#1946 小米 4A（安卓 6）任务中心清空后停在 PatchWall**（bdd64f5）：见 ARCHITECTURE 守护一段 `onAerialHomeRemoved`。小米 MFTR0 上 `am stack remove` 移除 Aerial 任务（进程还在）：窗口事件照常 0.1 s 拉回，新代码在 Aerial 已回到前台后才触发、没有多拉一次；任务中心「清空全部」在 MFTR0 上结束进程，复活后 0.6 s 回来。安卓 6 那条路（没有窗口事件）没真机验证。
+  - 文档（2741fdf）：README 中英加 ASTR0 安卓 14（#1942）、康佳 LED55SN2（#1926）、TUN 模式连不上 ADB（#1923）。
+  - C 类要了信息：#1880（请试开 LiveTv 再回桌面能否恢复声音，能的话 Lite 开机自动做一次）、#1913（小爱已识别「电视关机」，但等云端指令超时 `DIALOG_START`，请在原桌面下对照）、#1933（创维 85A6F Ultra 安卓 12：skyresource 放行命令；卡住时试 HOME intent，有效就把 `hidesStandardTasks` 扩到安卓 12）、#1936 #1937 #1949（三台小米开机停在原桌面 / 蓝色界面 / 无信号，要开机那一刻的日志）、#1910 #1925 #1922 #1938 #1928 #1932 #1934 #1920 #1948。
+- 验证：standard 单测在干净 worktree（只含 HEAD）313 个全过，Lite 编译通过；Lite 没有对应代码（没有影片取帧、没有守护）。小米 MFTR0 装测试包（install-multiple + 31.dm，speed-profile / install-dm；**这个包含另一个会话没提交的手柄改动**，versionCode 仍是 182）：selftest 守护、主页键从设置 0.3 s；HDMI 1、DTMB 打开后主页键回 Aerial；屏保进出录屏 86 帧最暗 113、没有黑帧。TCL 没装、没回归。**下次发版 versionCode ≥ 183，Lite 没改。**
+- selftest 把仓库根目录下另一个会话留的 `aerial-selftest-MiTV-MFTR0.md` 覆盖成了本次结果（它不认输出目录）。
+
 ## 现状（2026-12-06 发版）
 
 - **2.25（versionCode 182），Lite 1.47（49），2026-12-06 发布**（[v2.25](https://github.com/pengchujin/aerial-tv/releases/tag/v2.25)）：下面 12-06 巡检的 #1618 #1918 #1906 #1908 #1910 #1712 #1916 #1917 #1902 #1904 和 PR #1898 #1899；Lite 同步了 #1910。**只发了已提交的 main**（98a5719，干净 worktree `/tmp/aerial-wt` 编译），另一个会话没提交的手柄 / 鼠标改动不在里面。三个包签名 e089…6685，standard 单测 309 个、Lite 单测 8 个、Lite lint 0 错误。两台装正式包回归：小米 MFTR0（install-multiple + APK 里的 `assets/aerial-dm/31.dm`，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、信号源 HDMI 2 / ATV 打开对；TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）selftest 守护、主页键从浏览器 0.3 s、7 个信号源、航拍屏保进出，装完守护约 30 s 内自己加回无障碍列表（两个 walleve 服务不变）；两台 `logcat -b crash` 没有 Aerial。官网已部署：两个域名 `/download/version.txt`=v2.25，notes.json 第一条 2.25，三个 APK 字节数和 Release 一致（standard 3250633、guard 3250455、lite 1014296），`/tools/install.sh`、`/tools/selftest.sh` 和仓库一致，`/diag/aerial-710.apk` 还在。修过的 issue 和 PR #1898 #1899 贴了发布链接（`local/triage/release-2.25-posts.py`），issue 留着等确认。两台现在装的是正式包 2.25（182）；**下次发版 versionCode ≥ 183，Lite ≥ 50**。
