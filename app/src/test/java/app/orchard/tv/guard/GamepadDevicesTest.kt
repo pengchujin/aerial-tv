@@ -77,4 +77,27 @@ class GamepadDevicesTest {
         // Xiaomi's Bluetooth remote: external, keyboard and dpad only.
         assertFalse(GamepadDevices.isExternalMouse(isExternal = true, isVirtual = false, supportsMouse = false))
     }
+
+    private val window = 180_000L
+
+    @Test fun processGoneWithoutExitRecordIsASystemRestart() {
+        // T966D5 (Android 14): the gamepad's first D-pad press came long after it connected.
+        assertTrue(GamepadDevices.motionDownedSystem(3_600_000L, window, sameBoot = true, newProcess = true, exitRecorded = false))
+    }
+
+    @Test fun processThatLeftARecordEndedByItself() {
+        // MT5879 (Android 11): `am force-stop` 60 s after a mouse connected, USER_REQUESTED record.
+        assertFalse(GamepadDevices.motionDownedSystem(60_000L, window, sameBoot = true, newProcess = true, exitRecorded = true))
+    }
+
+    @Test fun otherBootOrSameProcessNeverCounts() {
+        assertFalse(GamepadDevices.motionDownedSystem(10_000L, window, sameBoot = false, newProcess = true, exitRecorded = false))
+        assertFalse(GamepadDevices.motionDownedSystem(10_000L, window, sameBoot = true, newProcess = false, exitRecorded = false))
+    }
+
+    @Test fun withoutRecordsOnlyWithinTheWindow() {
+        assertTrue(GamepadDevices.motionDownedSystem(30_000L, window, sameBoot = true, newProcess = true, exitRecorded = null))
+        assertFalse(GamepadDevices.motionDownedSystem(window + 1, window, sameBoot = true, newProcess = true, exitRecorded = null))
+        assertFalse(GamepadDevices.motionDownedSystem(-1L, window, sameBoot = true, newProcess = true, exitRecorded = null))
+    }
 }

@@ -2,6 +2,7 @@ package app.orchard.tv.guard
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.app.usage.UsageEvents
@@ -554,10 +555,12 @@ class HomeGuardService : AccessibilityService() {
         activityCache.clear()
         refreshStockHomes()
         KidsWatch.start(this@HomeGuardService)
-        checkMouseWithFilter(this@HomeGuardService)
+        checkMotionWithFilter(this@HomeGuardService)
         restartForegroundCheck()
         watchCecInput()
         updateKeyFilter()
+        // Nothing is noted while locked: a mouse or pad already in is noted now.
+        keepMotionNote(connected = false)
         // The ADB and screensaver checks were skipped while locked.
         GuardSetup.ensureEnabled(this@HomeGuardService)
         // The diagnostic file, with the locked boot's lines, before Home or a revival opens it.
@@ -1063,7 +1066,7 @@ class HomeGuardService : AccessibilityService() {
             KidsWatch.start(this)
             BootOpen.noteStartedInStandby(this)
         }
-        checkMouseWithFilter(this)
+        checkMotionWithFilter(this)
         watchUiBoost()
         watchRunningPackage()
         CecSwitch.register(this)
@@ -1538,6 +1541,9 @@ class HomeGuardService : AccessibilityService() {
             runCatching { getSystemService<TvInputManager>()?.unregisterCallback(cecInputCallback) }
         }
         handler.removeCallbacksAndMessages(null)
+        // The guard unbound with its process alive: a later restart is not this one's to count.
+        clearMotionNote(this, motionNoteAt, sync = true)
+        motionNoteAt = 0L
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -1600,7 +1606,12 @@ class HomeGuardService : AccessibilityService() {
         // any button pressed on Aerial's Home, and the watchdog restarted the TV with #774's stack
         // (issue #1882: five dropbox records; neverFilterKeys stopped it). As with a mouse, Home then
         // goes to the system and the guard brings Aerial back from PatchWall.
-        val padHang = gamepadAttached && xiaomiInput
+        // And where the system went down once with a mouse or a gamepad in: a pad's hat and sticks
+        // are MotionEvents too, and #1109's cast threw on them the same way (FFALCON T966D5, 雷鸟
+        // Ultra 27, Android 14, 2026-12-04: a virtual Bluetooth gamepad's D-pad on Aerial's Home
+        // restarted system_server after a mouse had been remembered; ClassCastException in
+        // InputFilterHost.sendInputEvent both times).
+        val padHang = gamepadAttached && (xiaomiInput || mouseDownedSystem(this))
         // A Home press taken in Aerial stays taken until its key comes up, wherever Aerial went
         // meanwhile: held, it opens the recent apps, and on TCL T966D5 (Android 14, issue #1402,
         // the reporter's 1.89 log) that is the launcher's MainActivity, so Aerial paused, the filter
@@ -1629,6 +1640,48 @@ class HomeGuardService : AccessibilityService() {
         info.flags = want
         serviceInfo = info
         Log.i(TAG, if (want and flag != 0) "filtering keys" else "stopped filtering keys")
+        keepMotionNote(connected = false)
+    }
+
+    /**
+     * Keeps the note that a mouse or gamepad is in while keys are filtered, for the next process to
+     * check (checkMotionWithFilter). Android 11+ tells a system restart from Aerial ending alone by
+     * the exit record Android keeps for each process, so there the note lasts as long as both do,
+     * and goes [MOTION_NOTE_GRACE_MS] after either ends: the T966D5 went down at the pad's first
+     * D-pad press, which can come long after it connected. Earlier versions keep 1.75's note,
+     * written when a mouse connects and good for [MOUSE_CRASH_MS].
+     */
+    private fun keepMotionNote(connected: Boolean) {
+        val filtering = ((serviceInfo?.flags ?: 0) and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
+        if (Build.VERSION.SDK_INT < 30) {
+            if (connected && mouseAttached && filtering) {
+                val at = noteMotionWithFilter(this)
+                if (at != 0L) {
+                    val app = applicationContext
+                    handler.postDelayed({ clearMotionNote(app, at) }, MOUSE_CRASH_MS)
+                }
+            }
+            return
+        }
+        if ((mouseAttached || gamepadAttached) && filtering) {
+            if (motionNoteDropPending) {
+                handler.removeCallbacks(motionNoteDrop)
+                motionNoteDropPending = false
+            }
+            if (motionNoteAt == 0L) motionNoteAt = noteMotionWithFilter(this)
+        } else if (motionNoteAt != 0L && !motionNoteDropPending) {
+            motionNoteDropPending = true
+            handler.postDelayed(motionNoteDrop, MOTION_NOTE_GRACE_MS)
+        }
+    }
+
+    /** The time of the note this guard wrote and still holds (Android 11+), or 0. */
+    private var motionNoteAt = 0L
+    private var motionNoteDropPending = false
+    private val motionNoteDrop = Runnable {
+        motionNoteDropPending = false
+        clearMotionNote(this, motionNoteAt)
+        motionNoteAt = 0L
     }
 
     /**
@@ -1656,6 +1709,7 @@ class HomeGuardService : AccessibilityService() {
 
     private fun lookForGamepads() {
         val hadMouse = mouseAttached
+        val hadPad = gamepadAttached
         mouseAttached = Build.VERSION.SDK_INT >= 29 && runCatching {
             InputDevice.getDeviceIds().any { id ->
                 InputDevice.getDevice(id)?.let {
@@ -1683,8 +1737,7 @@ class HomeGuardService : AccessibilityService() {
         }.getOrNull()
         gamepadAttached = gamepadName != null
         updateKeyFilter()
-        val filtering = ((serviceInfo?.flags ?: 0) and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
-        if (mouseAttached && !hadMouse && filtering) noteMouseWithFilter(this)
+        keepMotionNote(connected = (mouseAttached && !hadMouse) || (gamepadAttached && !hadPad))
     }
 
     private val gamepadListener = object : InputManager.InputDeviceListener {
@@ -2790,16 +2843,21 @@ class HomeGuardService : AccessibilityService() {
             lastVolumeDown > downTime || volumeLiftUnseen(context)
 
         /**
-         * A mouse connected while the filter was on: when, and when this boot began. If Aerial is
-         * bound again in a new process within [MOUSE_CRASH_MS] in the same boot (system_server
-         * restarted, the kernel did not), the mouse took the system down, and from then on a mouse
-         * stops the filter on this firmware build; see updateKeyFilter. A process that lives out
-         * the window clears the note.
+         * A mouse or gamepad in while the filter was on: since when, in which boot, and the
+         * process that saw it. If the guard is bound again in a new process in the same boot
+         * (system_server restarted, the kernel did not) and that process left no exit record, the
+         * system went down under it, and from then on a mouse or a gamepad stops the filter on this
+         * firmware build; see updateKeyFilter. The keys keep 1.75's "mouse" names so a TV that
+         * learned it then keeps it.
          */
         private const val KEY_MOUSE_FILTER_AT = "guard_mouse_filter_at"
         private const val KEY_MOUSE_FILTER_BOOT = "guard_mouse_filter_boot"
+        private const val KEY_MOUSE_FILTER_BOOT_ID = "guard_mouse_filter_boot_id"
+        private const val KEY_MOUSE_FILTER_ELAPSED = "guard_mouse_filter_elapsed"
+        private const val KEY_MOUSE_FILTER_PID = "guard_mouse_filter_pid"
         private const val KEY_MOUSE_DOWNED_SYSTEM = "guard_mouse_downed_system"
         private const val MOUSE_CRASH_MS = 180_000L
+        private const val MOTION_NOTE_GRACE_MS = 15_000L
         @Volatile
         private var mouseDownedSystem: Boolean? = null
 
@@ -2810,37 +2868,96 @@ class HomeGuardService : AccessibilityService() {
             ?: if (!GuardSetup.isUserUnlocked(context)) false else (context.getSharedPreferences("system", Context.MODE_PRIVATE).getString(KEY_MOUSE_DOWNED_SYSTEM, null) == Build.FINGERPRINT)
                 .also { mouseDownedSystem = it }
 
-        private fun noteMouseWithFilter(context: Context) {
-            if (!GuardSetup.isUserUnlocked(context) || mouseDownedSystem(context)) return
+        /** Writes the note; returns its time, or 0 when nothing was written. */
+        private fun noteMotionWithFilter(context: Context): Long {
+            if (!GuardSetup.isUserUnlocked(context) || mouseDownedSystem(context)) return 0L
             val prefs = context.getSharedPreferences("system", Context.MODE_PRIVATE)
             val at = System.currentTimeMillis()
-            prefs.edit().putLong(KEY_MOUSE_FILTER_AT, at).putLong(KEY_MOUSE_FILTER_BOOT, bootStartedAt()).commit()
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (prefs.getLong(KEY_MOUSE_FILTER_AT, 0L) == at) prefs.edit().remove(KEY_MOUSE_FILTER_AT).remove(KEY_MOUSE_FILTER_BOOT).apply()
-            }, MOUSE_CRASH_MS)
+            val edit = prefs.edit().putLong(KEY_MOUSE_FILTER_AT, at).putLong(KEY_MOUSE_FILTER_BOOT, bootStartedAt())
+                .putLong(KEY_MOUSE_FILTER_ELAPSED, SystemClock.elapsedRealtime())
+                .putInt(KEY_MOUSE_FILTER_PID, Process.myPid())
+            if (BootOpen.BOOT_ID != null) edit.putString(KEY_MOUSE_FILTER_BOOT_ID, BootOpen.BOOT_ID)
+            edit.commit()
+            return at
         }
 
-        private fun checkMouseWithFilter(context: Context) {
+        /** Removes the note written at [at], and not a newer one. */
+        private fun clearMotionNote(context: Context, at: Long, sync: Boolean = false) {
+            if (at == 0L || !GuardSetup.isUserUnlocked(context)) return
+            val prefs = context.getSharedPreferences("system", Context.MODE_PRIVATE)
+            if (prefs.getLong(KEY_MOUSE_FILTER_AT, 0L) == at) {
+                val edit = prefs.edit().remove(KEY_MOUSE_FILTER_AT).remove(KEY_MOUSE_FILTER_BOOT)
+                    .remove(KEY_MOUSE_FILTER_BOOT_ID).remove(KEY_MOUSE_FILTER_ELAPSED).remove(KEY_MOUSE_FILTER_PID)
+                if (sync) edit.commit() else edit.apply()
+            }
+        }
+
+        private fun checkMotionWithFilter(context: Context) {
             if (!GuardSetup.isUserUnlocked(context)) return
             val prefs = context.getSharedPreferences("system", Context.MODE_PRIVATE)
             val at = prefs.getLong(KEY_MOUSE_FILTER_AT, 0L)
             if (at == 0L) return
+            val pid = prefs.getInt(KEY_MOUSE_FILTER_PID, 0)
+            // This process's own note, from a guard bound before in it: nothing went down.
+            if (pid == Process.myPid()) return
             val boot = prefs.getLong(KEY_MOUSE_FILTER_BOOT, 0L)
+            val bootId = prefs.getString(KEY_MOUSE_FILTER_BOOT_ID, null)
+            val notedElapsed = prefs.getLong(KEY_MOUSE_FILTER_ELAPSED, -1L)
             val edit = prefs.edit().remove(KEY_MOUSE_FILTER_AT).remove(KEY_MOUSE_FILTER_BOOT)
-            val since = System.currentTimeMillis() - at
-            val sameBoot = kotlin.math.abs(bootStartedAt() - boot) < 10_000
-            // A new process: the one that wrote the note did not live out the window. The system
-            // going down takes every app with it; Aerial alone dying that soon after a mouse
-            // connected is not seen otherwise, and costs only a Home that shows the stock
-            // launcher a moment while a mouse is in.
-            val newProcess = Build.VERSION.SDK_INT >= 24 && bootStartedAt() + Process.getStartElapsedRealtime() > at
-            if (since in 0..MOUSE_CRASH_MS && sameBoot && newProcess) {
+                .remove(KEY_MOUSE_FILTER_BOOT_ID).remove(KEY_MOUSE_FILTER_ELAPSED).remove(KEY_MOUSE_FILTER_PID)
+            val nowBoot = bootStartedAt()
+            val clockSteady = kotlin.math.abs(nowBoot - boot) < 10_000
+            val sameBoot = if (bootId != null && BootOpen.BOOT_ID != null) bootId == BootOpen.BOOT_ID else clockSteady
+            val since = if (notedElapsed >= 0L && sameBoot) SystemClock.elapsedRealtime() - notedElapsed else System.currentTimeMillis() - at
+            val newProcess = Build.VERSION.SDK_INT >= 24 && (
+                if (notedElapsed >= 0L && sameBoot) Process.getStartElapsedRealtime() > notedElapsed
+                else nowBoot + Process.getStartElapsedRealtime() > at
+            )
+            // Android 11+ keeps a record of how each process ended: killed, crashed, force-stopped
+            // (USER_REQUESTED for `am force-stop` and Aerial's own updates), low memory. A process
+            // that went down with system_server has none: the two Aerial processes the T966D5 took
+            // down on 2026-12-04 left no record, while the MT5879's force-stops (Android 11) did.
+            // The record's reason and description, "" for none; null where there are no records.
+            // Records outlive reboots, and a process started at boot often gets the same pid as one
+            // the boot before: only a record from this boot is the noted process's.
+            val exit: String? = if (Build.VERSION.SDK_INT >= 30 && pid != 0) {
+                runCatching {
+                    val uptime = SystemClock.elapsedRealtime()
+                    context.getSystemService<ActivityManager>()?.getHistoricalProcessExitReasons(context.packageName, pid, 0)
+                        ?.let { list ->
+                            list.firstOrNull {
+                                it.timestamp >= nowBoot - 10_000 ||
+                                    (!clockSteady && it.timestamp in (boot - 10_000)..(boot + uptime + 10_000))
+                            }?.let { "reason ${it.reason} ${it.description.orEmpty()}".trim() } ?: ""
+                        }
+                }.getOrNull()
+            } else null
+            if (GamepadDevices.motionDownedSystem(since, MOUSE_CRASH_MS, sameBoot, newProcess, exit?.isNotEmpty())) {
                 mouseDownedSystem = true
                 edit.putString(KEY_MOUSE_DOWNED_SYSTEM, Build.FINGERPRINT)
-                Log.w(TAG, "Aerial died ${since / 1000} s after a mouse connected with the filter on; a mouse stops the filter from now on")
-                DiagLog.i("guard: Aerial died ${since / 1000} s after a mouse connected with keys filtered; a mouse stops the filter from now on")
+                val how = if (exit != null) "process $pid left no exit record" else "Aerial died ${since / 1000} s after it connected"
+                Log.w(TAG, "the system went down with a mouse or gamepad in and keys filtered ($how); a mouse or gamepad stops the filter from now on")
+                DiagLog.i("guard: the system went down with a mouse or gamepad in and keys filtered ($how); a mouse or gamepad stops the filter from now on")
+            } else if (!exit.isNullOrEmpty() && sameBoot) {
+                DiagLog.i("guard: process $pid ended by itself with a mouse or gamepad in ($exit), not counted")
             }
             edit.apply()
+        }
+
+        /**
+         * Forgets that a mouse or gamepad took the system down on this firmware: for a TV where
+         * something else restarted it while one was in, or a test that killed Aerial. The next
+         * real restart teaches it again.
+         */
+        fun forgetMotionCrash(context: Context): Boolean {
+            if (!GuardSetup.isUserUnlocked(context)) return false
+            context.getSharedPreferences("system", Context.MODE_PRIVATE).edit().remove(KEY_MOUSE_DOWNED_SYSTEM)
+                .remove(KEY_MOUSE_FILTER_AT).remove(KEY_MOUSE_FILTER_BOOT)
+                .remove(KEY_MOUSE_FILTER_BOOT_ID).remove(KEY_MOUSE_FILTER_ELAPSED).remove(KEY_MOUSE_FILTER_PID).commit()
+            mouseDownedSystem = false
+            DiagLog.i("guard: forgot that a mouse or gamepad took the system down")
+            instance?.let { s -> s.handler.post { s.motionNoteAt = 0L; s.updateKeyFilter(); s.keepMotionNote(connected = false) } }
+            return true
         }
 
         /**

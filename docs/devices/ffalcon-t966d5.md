@@ -64,3 +64,26 @@ TCL Q9L Pro（安卓 14）和这台一样，系统登记 HDMI 1–4 = HW15–18�
 - 保存设备自身 profile `{"filterHomeAlways":true}`（来源 `ThisTv`）后，先切换一次前台应用让守护重算过滤，哔哩哔哩前台两次短按都是 `Home key taken before the system saw it`，没有 `startDockOrHome` 行，原桌面不再出现。
 - 代价与上游记录一致：所有按键都经守护转发。本机每次按音量仍走一格（没有 #684 在红米上的「按住只走一格」），但只测了很短几次，没有长时间按住验证。
 - 限制：只测了哔哩哔哩和短按；其他 App（如 `com.tcl.vod`、`com.kookong.tvplus`）、长按主页（任务中心）、双击主页（最近任务）都还没测。开关按用户配置保存，没有按型号内置；撤回用 `adb shell am broadcast -a app.orchard.tv.CONFIG -n app.orchard.tv/.guard.ConfigReceiver --es device_profile default`。
+
+## 雷鸟 Ultra 27 款（T966D5_4K_CN / `Smart_TV_Pro`，安卓 14，2 GB，guard 版）
+
+户主自己的电视，2026-12-04 实测。原桌面 `com.tcl.cyberui/.MainActivity`，`AUTO_START` 测试前就是 ignore（固件改的），无障碍列表里有 walleve 的 `AiAccessibilityService` 和 Aerial 守护，守护能绑定、没有被清。
+
+### 接鼠标或手柄时守护开着按键过滤，system_server 会崩
+
+- 和 TC8000 的 #1109 是同一个固件 bug：`InputManagerService$InputFilterHost.sendInputEvent` 把经过过滤器的每个事件都强转成 KeyEvent，`ClassCastException: android.view.MotionEvent cannot be cast to android.view.KeyEvent`，system_server 重启（整机软重启，十几秒后回到 TCL 桌面）。
+- 用 `hid` 命令造的虚拟设备复现了四次，Aerial 都在前台、守护开着过滤：USB 鼠标移动约 3 秒一次；蓝牙手柄按十字键三次（后两次是清掉记忆后故意复现，用来验证修改；hat 也是 MotionEvent；只插上不按不崩）。键盘没事。没有拿真鼠标、真手柄试。
+- 1.75 起的 `mouseDownedSystem` 只管鼠标，而且只认「接上后 3 分钟内换了新进程」，所以手柄不受保护。2.23 之后改成：鼠标和手柄都算；安卓 11+ 用 `getHistoricalProcessExitReasons` 查记下的那个 pid，被系统崩溃带走的进程没有退出记录（这台实测两次都没有），强停、升级、崩溃有记录、不算。改后实测（测试包 177、178）：清掉记忆后手柄让它崩一次，故意等 3 分 20 秒才打开 Aerial，守护重新绑定时仍记下 `process … left no exit record`，`mouseDowned=true`；再插手柄、鼠标，过滤自动关掉，system_server 没再重启。
+- 记错了可以清：`adb shell am broadcast -a app.orchard.tv.CONFIG -n app.orchard.tv/.guard.ConfigReceiver --ez forget_input_crash true`。
+
+### 软重启或多屏互动升级后 Aerial 不会自己回来
+
+- 两次软重启后都停在 TCL 桌面，Aerial 进程不在、守护没绑定（无障碍列表里还有）：`TclAppBoot` 按 `AUTO_START = ignore` 拦了绑定。多屏互动推送升级后也一样。
+- 恢复：`am start -n app.orchard.tv/.MainActivity`，再把 `enabled_accessibility_services` 先写成只有 walleve 那一项、再写回原值（两项都在），守护就重新绑定。只在 adb 下做过，电视上用户能怎么恢复没试。
+- 正常重启也一样（2026-12-04，测试包 178，`adb reboot` 两次，开机设置没改，`boot_app_componentname` 是 `com.tcl.cyberui/.MainActivity`）：开机动画 22.2 / 26.1 秒结束，TCL 桌面 21.0 / 24.9 秒到前台，75 秒内 Aerial 都没回来、守护没绑定，`TclAppBoot` 每次开机打出 8 / 7 行 `forbid`。之后把 `boot_app_componentname` 改成 `app.orchard.tv/.MainActivity`（和 install.sh 一样先把原值备份到 `global aerial_boot_app_componentname`），`adb reboot` 三次：系统（uid 1000）18.0–18.2 秒启动 Aerial，18.6–18.8 秒到前台，早于开机动画结束（19.0–19.2 秒），TCL 桌面没出现；`TclAppBoot` 没再拦 Aerial，守护 29.3–31.8 秒绑定；重启不会把这一项改回。Aerial 的「开机时打开」设了别的 App 时，约 7 秒后会照常打开它，从那里按 HOME 回 Aerial 正常。没试拔电源。（logcat 的 monotonic 时间在这台上偏 2–3 秒，上面都按 `boot_progress_*` 自带的毫秒数校正过。）
+- **切换 TCL 桌面模式会把「开机进入」改回 TCL 桌面**：在 TCL 桌面里从「长辈模式」切到默认模式（`ModeChangeActivity`，`MODE_SWITCH_HOME`）后，`boot_app_componentname` 变回 `com.tcl.cyberui/.MainActivity`，`dumpsys settings` 里最后写入者是 `com.tcl.ttvs`（多模式管理）。切换前刚确认过还是 Aerial。切过模式要重新设一次；Aerial 自己没有检测这件事。
+- 恢复后按 HOME 有时先打开 Aerial 设置里「开机时打开」的那个 App，守护日志 `stock home … came to the front over what the TV starts on; opening that again`，再按一次 HOME 才回 Aerial。
+
+### 和原桌面比流畅度
+
+同样的虚拟遥控器按键（左右各 6 格、按住左右各 1.5 秒、上下翻 3 行，各 3 轮），先在 Aerial 首页（静态渐变壁纸），再在 TCL 桌面（从 Aerial 的「原桌面」磁贴打开，焦点从第一张内容卡片开始），SurfaceFlinger TimeStats 只算各自的窗口。顺滑（上屏间隔不超过 30 ms）：Aerial 95.7 / 96.1 / 98.5%；TCL 桌面默认模式 72.8 / 84.2 / 67.6%，长辈模式 67.0 / 86.3 / 61.3%（两次 Aerial 都重跑了，数字一样）。帧率 Aerial 54–59 fps，TCL 桌面 43–53 fps。HWUI 每帧 p90：Aerial 13–20 ms，TCL 默认模式 25–32 ms，长辈模式 14–18 ms；长辈模式画得不慢也一样卡，TCL 桌面动画中途常常隔几帧才出一帧。

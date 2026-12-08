@@ -44,6 +44,9 @@ import kotlinx.coroutines.launch
  *                                   until Aerial restarts; for trying an update before a release)
  *   ... --ez update_test_self true  (the same with the APK Aerial runs from: a reinstall, for TVs whose
  *                                   shell cannot write Android/data, as TCL MT5879's)
+ *   ... --ez forget_input_crash true  (forget that a mouse or gamepad took the system down on this
+ *                                   firmware, so the guard filters keys with one in again; for a
+ *                                   TV where something else restarted it, see HomeGuardService)
  * The manifest requires the sender to hold WRITE_SECURE_SETTINGS, which the ADB shell has and
  * ordinary apps cannot get, so no other app on the TV can flip these.
  */
@@ -226,8 +229,10 @@ class ConfigReceiver : BroadcastReceiver() {
             edit.commit()
             HomeGuardService.refreshCecHome()
         }
+        val forgot = intent.getBooleanExtra("forget_input_crash", false) && HomeGuardService.forgetMotionCrash(context)
         GuardSetup.ensureEnabled(context)
         resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
-            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: "")
+            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: "") +
+            (if (intent.hasExtra("forget_input_crash")) " forget_input_crash=$forgot" else "")
     }
 }

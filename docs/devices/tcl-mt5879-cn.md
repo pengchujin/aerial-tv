@@ -1,6 +1,7 @@
 # TCL tcl_mt5879_cn（国行，雷鸟系统）
 
 - Android 11（SDK 30），build RQ3A.210705.001，MediaTek MT5879，32 位 ARM，约 4 GB 内存。
+- 我们这台是雷鸟 85S575C Pro（85 寸）：`ro.product.model` 只有平台名 `tcl_mt5879_cn`，销售型号在 `persist.sys.tvname`（`FF 85S575C Pro-` 加一段本机后缀，FF 即 FFALCON）。别的型号同一平台也报 `tcl_mt5879_cn`，看这一项能分开。
 - 1920×1080，**240dpi**（1280×720dp）。Aerial 的画布缩放会让它和小米显示得一模一样。
 - 显示模式：1080p 下 50 / 60 / 100 / 120Hz，平时是 60Hz。Android 11 说不出哪些切换不黑屏，所以 Aerial 不切。1.15 导航帧耗时中位数 8ms、90 分位 10ms（2026-10-21）。
 - 240dpi 下 `loadIcon` 给的是 72px 的图标，所以磁贴图要取 App 自带的最高密度。
@@ -65,6 +66,10 @@ TCL 手机 App 有一个「把手机里的 APK 推到电视」的功能。电视
 - 放行条件是两个 TCL 自定义的 AppOps：`APP_AUTO_START`（op 100，系统拉起）和 `APP_ASSOC_START`（op 101，其他 App 关联拉起）。默认分别是 `ignore` 和 `default`。`install.sh` 用 `appops set app.orchard.tv APP_AUTO_START allow`（以及 `APP_ASSOC_START`）放行，`restore.sh` 会改回 `default`。
 - 2026-10-20 实测：放行后 `adb reboot`，开机约 0.5 秒通知监听就被绑定，Aerial 被拉起，守护服务接管桌面。
 - `system boot_app_mode boot_launcher` 加 `boot_app_componentname app.orchard.tv/.MainActivity`（TCL「开机进入」，`com.tcl.ttvs` 的 MMMService 管）：2026-10-20 试时重启后还是进 TCL 桌面；2026-11-03 在 1.81 测试包、当前固件上重测有效：两次 `adb reboot` 都是 13.7–14.1 秒第一个起来的就是 Aerial（在开机画面结束前），TCL 桌面没到过前台；守护在 20.8 秒还以为原桌面在前、多拉了一次（onPause 到 onResume 7 ms）。不设时对照两次：一次 13.8 秒 TCL 桌面、24 秒守护拉回（TCL 桌面露 10 秒），一次一直停在 TCL 桌面直到 5 分钟后屏保（那次开机日志被冲掉，原因没查到）。测完两项改回空值，户主自己再试也满意，1.81 起 `install.sh` 在装有 `com.tcl.ttvs` 或这项已有值的电视上设它，原值记在 `settings global aerial_boot_app_*`，`restore.sh` 改回。#1185 雷鸟鹤 6 2027（T966D5）也是这个设置。
+- **提供电视输入的包整个放行**（#1772，2026-11-25 读 `tcl-service.jar` 并实测）：`TclAppBootConfigManager.getTvInputList()` 在开机时（和 `PACKAGE_ADDED` 时）查所有 `android.media.tv.TvInputService`、权限是 `BIND_TV_INPUT` 的服务，把它们的**包名**加进 `inServiceWhiteList`。`canStartServiceGo` / `canBindServiceGo` / `canRestartServiceGo` 在自动管理（默认开）下先查这张表，命中就放行（原因码 20），排在 `APP_AUTO_START` 检查之前；广播（`canReceiverGo`）不查这张表。思路来自 couch-tv 的 `TclPlaceholderInput`（他们自己写着没在真机验证过）。对照实验，都是 `APP_AUTO_START=ignore`、清空上面的开机进入两项、`adb reboot`：
+  - 2.19-guard：`forbid bind service` 拦下 `HomeGuardService`、`RevivalListener`、`RevivalSyncService`，一直停在 TCL 桌面、守护没绑定。
+  - 同一份代码加一个空的 `TvInputService`（不建会话，`<tv-input/>` 空配置，patch 在本机 `local/issue-1772/`）：两次重启都没有 Aerial 的 `forbid`，`dumpsys tv_input` 里有这个输入，TCL 桌面 55.5 s 起来，58.1 s 守护进程被拉起，06.8 s 守护把 Aerial 拉到前台（约 10 秒露 TCL 桌面，和放行 `APP_AUTO_START` 时一样）。Aerial 自己的信号源仍是原来 7 个（`frameworkSources` 只要直通输入或系统的调谐器，空输入被过滤）。
+  - 只在这台安卓 11 的 MT5879 固件上读过代码。T966D5（安卓 14，每次开机把 `AUTO_START` 改回 ignore）、tcl_m7642（安卓 9）上有没有这张表不知道；没试真断电冷启动；TCL 自己的信号源面板会不会多出一项没看。没有进代码。
 - **升级不会清掉开机进入和自启**（#1781，2026-11-26）：多屏互动推送升级（166→167）和 App 内 session 安装（`self_compile`，installer 变成 app.orchard.tv）前后，`boot_app_mode` / `boot_app_componentname` 和 `APP_AUTO_START` / `APP_ASSOC_START` 都没变。85Q10K 报告人升级 2.18 后开机又闪 TCL 桌面，原因待查。
 - 雷鸟鹤 6（tcl_m7642，安卓 9，#1234）上同样的两项设了没用：开机仍先出 TCL 桌面约 5 秒，等用户解锁、守护绑定后才切到 Aerial。这台 `adb reboot` 等于关机，要手动开机。
 - TCL 开机时有可能把 `screensaver_components` 写回「艺术画报」（实测出现过一次）。所以 `install.sh` 接管屏保时，会通过 ConfigReceiver 发送 `own_screensaver=true`，之后 Aerial 每次启动都会检查，被改回去就再改成 Aerial（`GuardSetup.keepScreensaver`）。

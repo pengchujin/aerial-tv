@@ -60,4 +60,13 @@ internal object GamepadDevices {
      */
     fun isExternalMouse(isExternal: Boolean, isVirtual: Boolean, supportsMouse: Boolean): Boolean =
         isExternal && !isVirtual && supportsMouse
+
+    /**
+     * Whether the process that noted a mouse or gamepad in with keys filtered went down with the
+     * system: the guard runs again in a new process in the same boot, and the old process left no
+     * exit record ([exitRecorded], Android 11+; null where there are no records or the lookup
+     * failed). Without records, only within [windowMs] of the note, as 1.75 did for mice.
+     */
+    fun motionDownedSystem(sinceMs: Long, windowMs: Long, sameBoot: Boolean, newProcess: Boolean, exitRecorded: Boolean?): Boolean =
+        sameBoot && newProcess && (if (exitRecorded != null) !exitRecorded else sinceMs in 0..windowMs)
 }
