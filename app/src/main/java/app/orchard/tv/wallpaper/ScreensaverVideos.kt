@@ -40,11 +40,15 @@ object ScreensaverVideos {
      * chose them, unlike the aerial cache, which takes a quarter and evicts itself. [pending] is an
      * upload already written to the same storage, so its bytes count as free.
      */
+    /** Bytes reserved by uploads currently streaming, so parallel requests cannot overcommit storage. */
+    private var inFlightBytes = 0L
+
     fun room(context: Context, pending: Long = 0): Long {
         val films = all(context)
         if (films.size >= MAX_VIDEOS) return 0
         val stored = films.sumOf { it.file.length() }
-        val free = directory(context).usableSpace + pending
+        val reserved = synchronized(this) { inFlightBytes }
+        val free = (directory(context).usableSpace + pending - reserved).coerceAtLeast(0L)
         return minOf((free + stored) / 2 - stored, free - KEEP_FREE_BYTES, MAX_FILE_BYTES).coerceAtLeast(0)
     }
 
@@ -54,7 +58,12 @@ object ScreensaverVideos {
      * nothing, when it cannot fit. The lock is not held while the bytes arrive.
      */
     fun receive(context: Context, input: InputStream, length: Long, name: String): ScreensaverVideo? {
-        if (length <= 0 || length > room(context) || titleOf(name) == null) return null
+        if (length <= 0 || titleOf(name) == null) return null
+        var reserved = synchronized(this) {
+            if (length > room(context)) return null
+            inFlightBytes += length
+            true
+        }
         val part = File(directory(context), "import-${UUID.randomUUID().toString().replace("-", "")}.part")
         return try {
             part.outputStream().use { out ->
@@ -67,11 +76,19 @@ object ScreensaverVideos {
                     left -= n
                 }
             }
+            // The bytes are now accounted for in usableSpace; release the streaming reservation before add().
+            synchronized(this) {
+                inFlightBytes = (inFlightBytes - length).coerceAtLeast(0L)
+                reserved = false
+            }
             add(context, part, name)
         } catch (e: IOException) {
             Log.w("AerialVideos", "screensaver video upload broke off", e)
             null
-        } finally { part.delete() }
+        } finally {
+            if (reserved) synchronized(this) { inFlightBytes = (inFlightBytes - length).coerceAtLeast(0L) }
+            part.delete()
+        }
     }
 
     /** The upload is already on disk and is taken over. Validate it first, and publish a complete directory. */

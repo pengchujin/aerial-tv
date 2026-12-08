@@ -68,7 +68,7 @@ import app.orchard.tv.system.SystemProbe
 class HomeGuardService : AccessibilityService() {
 
     /** HOME activities that are not ours: package to class names. Refreshed on every connect. */
-    private var stockHomes: Map<String, Set<String>> = emptyMap()
+    @Volatile private var stockHomes: Map<String, Set<String>> = emptyMap()
 
     /**
      * Fallback Home activities (negative priority, kept out of stockHomes): the setup wizard's and
@@ -77,7 +77,11 @@ class HomeGuardService : AccessibilityService() {
      * com.android.provision at boot, and the launcher after it raised no window change, so both
      * boot rechecks left the launcher in front (issue #701, the reporter's 1.61 log).
      */
-    private var fallbackHomes: Set<Pair<String, String>> = emptySet()
+    @Volatile private var fallbackHomes: Set<Pair<String, String>> = emptySet()
+
+    @Volatile private var destroyed = false
+    @Volatile private var cachedResolvedHome: String? = null
+    @Volatile private var resolvedHomeCached = false
 
 
     /**
@@ -88,7 +92,7 @@ class HomeGuardService : AccessibilityService() {
     private var ownHomeAt = Long.MIN_VALUE / 2
 
     /** The last window that came to the front, as package to class; null until one does. */
-    private var lastWindow: Pair<String, String>? = null
+    @Volatile private var lastWindow: Pair<String, String>? = null
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -96,7 +100,7 @@ class HomeGuardService : AccessibilityService() {
     private var screenOnAt = Long.MIN_VALUE / 2
 
     /** When BOOT_COMPLETED arrived, for boot-only steps a slow boot outlasts; see inBootWindow. */
-    private var bootCompletedAt = 0L
+    @Volatile private var bootCompletedAt = 0L
 
     private var takeOverReason = ""
     private var takeOverOnWake = false
@@ -211,7 +215,7 @@ class HomeGuardService : AccessibilityService() {
                 val front = foreground()
                 handler.post {
                     foregroundQueried = false
-                    if (front != null && isRunning) answerForeground(front.first, front.second)
+                    if (front != null && !destroyed && instance === this@HomeGuardService) answerForeground(front.first, front.second)
                 }
             }
         }
@@ -640,7 +644,7 @@ class HomeGuardService : AccessibilityService() {
         // the reporter's ANR stack on 2.17; #1284 was the same call from the periodic check).
         usageWorker.post {
             val front = foreground()?.first
-            handler.post { if (front != null && isRunning) answerChooserAfterWake(run, front) }
+            handler.post { if (front != null && !destroyed && instance === this@HomeGuardService) answerChooserAfterWake(run, front) }
         }
     }
 
@@ -662,7 +666,7 @@ class HomeGuardService : AccessibilityService() {
      * tc8000_ay30a2 (Android 11) with the guard running never came back from standby and had to be
      * unplugged; without the guard it woke every time (issue #371). Back on at SCREEN_ON.
      */
-    private var screenOff = false
+    @Volatile private var screenOff = false
 
     /**
      * The Home key where keys are not filtered (see updateKeyFilter): the system closes its dialogs
@@ -677,6 +681,7 @@ class HomeGuardService : AccessibilityService() {
             // Android 6) answers the Home key by starting its own launcher by component, and Home
             // resolution never happens.
             if (intent.getStringExtra("reason") != "homekey") return
+            if (!GuardSetup.isUserUnlocked(this@HomeGuardService)) return
             // The guard's own press for the stock launcher's tile, not the viewer's.
             if (SystemClock.uptimeMillis() - ownHomeAt < OWN_HOME_MS) return
             // On disk as well: in the boot window, answering Home here can end with accessibility
@@ -721,7 +726,7 @@ class HomeGuardService : AccessibilityService() {
         goHome()
     }
 
-    private var windowsSeen = 0L
+    @Volatile private var windowsSeen = 0L
     private var windowsAtHome = 0L
     private var homePressedAt = Long.MIN_VALUE / 2
 
@@ -746,6 +751,7 @@ class HomeGuardService : AccessibilityService() {
             return@Runnable
         }
         if (windowsSeen != windowsAtHome) return@Runnable
+        if (!GuardSetup.isUserUnlocked(this)) return@Runnable
         val front = frontByUsage()
         if (front == null || (front.first !in stockHomes && !isFallbackHomeScreen(front.first, front.second))) {
             // Usage stats may not have the stock launcher yet: look again until the usual wait is up.
@@ -1480,9 +1486,12 @@ class HomeGuardService : AccessibilityService() {
             goHome(woke = true)
             return
         }
-        if (!stockInFront && last != null) Log.i(TAG, "$reason with ${last.first} in front; leaving it there")
-        if (!stockInFront && last != null && seen == null && !jmgoPlayer) watchUnseenApp(last.first)
-        if (!stockInFront || SystemClock.uptimeMillis() < allowStockUntil) return
+        if (!stockInFront) {
+            Log.i(TAG, "$reason with ${last.first} in front; leaving it there")
+            if (seen == null && !jmgoPlayer) watchUnseenApp(last.first)
+            return
+        }
+        if (SystemClock.uptimeMillis() < allowStockUntil) return
         // What the TV starts on was opened and then covered: it is what the viewer is waiting for,
         // not Aerial's Home. Reached at the boot rechecks and by a process started again in the boot
         // window, where usage stats still have the stock launcher's move to the front from before
@@ -1513,6 +1522,7 @@ class HomeGuardService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         if (usageThread.isInitialized()) usageThread.value.quitSafely()
         handler.removeCallbacks(refreshHomesAfterPackageChange)
         handler.removeCallbacks(removeBanner)
@@ -1637,10 +1647,23 @@ class HomeGuardService : AccessibilityService() {
         if (GuardSetup.isUserUnlocked(this) && DeviceProfile.current(this).neverFilterKeys) want = want and flag.inv()
         if (keyFilterRival) want = want and AccessibilityServiceInfo.DEFAULT.inv()
         if (want == info.flags) return
+        val filteringNow = want and flag != 0
+        if (!filteringNow) cancelHeldKeys()
         info.flags = want
         serviceInfo = info
-        Log.i(TAG, if (want and flag != 0) "filtering keys" else "stopped filtering keys")
+        Log.i(TAG, if (filteringNow) "filtering keys" else "stopped filtering keys")
         keepMotionNote(connected = false)
+    }
+
+    /** Stops any key-hold timers whose matching ACTION_UP will never arrive once filtering stops. */
+    private fun cancelHeldKeys() {
+        handler.removeCallbacks(volumeRepeat)
+        handler.removeCallbacks(volumeStepIfUnmoved)
+        handler.removeCallbacks(homeHold)
+        handler.removeCallbacks(cecHomeHold)
+        volumeKeyTaken = false
+        volumeStepPending = false
+        cecHomeDown = false
     }
 
     /**
@@ -1693,10 +1716,10 @@ class HomeGuardService : AccessibilityService() {
     private var gamepadAttached = false
 
     /** The device counted as a gamepad, for the diagnostics. */
-    private var gamepadName: String? = null
+    @Volatile private var gamepadName: String? = null
 
     /** Whether an external mouse is connected (Android 10+, where isExternal is public); see updateKeyFilter. */
-    private var mouseAttached = false
+    @Volatile private var mouseAttached = false
 
     /**
      * Xiaomi's input stack, where events injected again by the filter hung system_server (MiTV-MFTR0,
@@ -1810,7 +1833,8 @@ class HomeGuardService : AccessibilityService() {
             }
         }
         // Any key that is done: whatever it did to the volume (Control Center's slider) is in.
-        if (event.action == KeyEvent.ACTION_UP) volumeSeen = volumeNow()
+        // Deferred off onKeyEvent so AudioManager Binder IPC never delays InputDispatcher.
+        if (event.action == KeyEvent.ACTION_UP) handler.post { if (!destroyed) volumeSeen = volumeNow() }
         if (event.keyCode != KeyEvent.KEYCODE_HOME && !isStrayHome(event)) return false
         if (takeCecHome(event)) return true
         // A profile's filterHomeAlways takes Home with Aerial the default too: Coocaa starts its own
@@ -1835,7 +1859,7 @@ class HomeGuardService : AccessibilityService() {
                 homeHeld = true
                 lastHomeUpAt = Long.MIN_VALUE / 2
                 Log.i(TAG, "Home pressed twice; opening recent apps")
-                openRecents()
+                handler.post { if (!destroyed) openRecents() }
                 return true
             }
             handler.postDelayed(homeHold, ViewConfiguration.getLongPressTimeout().toLong())
@@ -2450,7 +2474,8 @@ class HomeGuardService : AccessibilityService() {
     private fun isFallbackHomeScreen(pkg: String, cls: String): Boolean =
         cls.endsWith(".FallbackHome") && (pkg to cls) in fallbackHomes && GuardSetup.isUserUnlocked(this)
 
-    private fun isDefaultHome(): Boolean = resolvedHome() == packageName
+    private fun isDefaultHome(): Boolean =
+        (if (resolvedHomeCached) cachedResolvedHome else resolvedHome()) == packageName
 
     /**
      * What the wide query alone (MAIN + HOME, no DEFAULT) hands Home to. No flag here: a preferred
@@ -2476,7 +2501,11 @@ class HomeGuardService : AccessibilityService() {
      * (Xiaomi MiTV-MFTR0, OS3.0.101, issue #901). One update sends several broadcasts, so they
      * are folded into one read.
      */
-    private val refreshHomesAfterPackageChange = Runnable { refreshStockHomes() }
+    private val refreshHomesAfterPackageChange = Runnable {
+        activityCache.clear()
+        KidsWatch.clearAppCache()
+        refreshStockHomes()
+    }
 
     private val packageChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -2503,7 +2532,10 @@ class HomeGuardService : AccessibilityService() {
         // 85G60E (Android 11) lists com.tcl.tv as a Home next to com.tcl.cyberui, and every input
         // switch, from Aerial or the remote, was taken back at once (issue #223). It stays one
         // only where it is the Home the system resolves.
-        val resolved = resolvedHome()
+        val resolved = resolvedHome().also {
+            cachedResolvedHome = it
+            resolvedHomeCached = true
+        }
         fallbackHomes = runCatching {
             packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                 .filter { it.priority < 0 && it.activityInfo.packageName != packageName }
@@ -2540,7 +2572,7 @@ class HomeGuardService : AccessibilityService() {
         // Some launchers register Home on a trampoline that starts the screen actually shown, which
         // declares no Home filter itself: LeTV's ExternalJumpActivity opens ui.activity.Launcher
         // (LeTV Zero65 Pro, eUI 8.2, Android 6; reported with a local build in issue #121).
-        stockHomes = homes.mapValues { (pkg, classes) ->
+        var next = homes.mapValues { (pkg, classes) ->
             classes + HOME_SCREENS_BEHIND_TRAMPOLINES[pkg].orEmpty().filter { isActivity(pkg, it) }
         }
         // Added to what the package's filters gave, never in place of it: Tianci's movieplatform
@@ -2548,23 +2580,24 @@ class HomeGuardService : AccessibilityService() {
         val unfiltered = FIRMWARE_HOMES_WITHOUT_FILTER.mapValues { (pkg, classes) ->
             classes.filter { isActivity(pkg, it) }.toSet()
         }.filterValues { it.isNotEmpty() }
-        stockHomes = (stockHomes.keys + unfiltered.keys).associateWith {
-            stockHomes[it].orEmpty() + unfiltered[it].orEmpty()
+        next = (next.keys + unfiltered.keys).associateWith {
+            next[it].orEmpty() + unfiltered[it].orEmpty()
         }
         // Tianci / Coocaa: the launcher the firmware names in persist.service.homepage.* first for
         // its package, so the 原桌面 tile opens that one and not another activity of the package
         // (Skyworth 8R734_A7HP: the AI launcher com.coocaa.aigc.home.home.rootpage.HomeActivity, in
         // com.tianci.movieplatform, declares no Home; that package's HOME.CC is the older UI).
         CoocaaHome.launcher(this)?.takeIf { isActivity(it.packageName, it.className) }?.let { own ->
-            stockHomes = stockHomes + (own.packageName to (setOf(own.className) + stockHomes[own.packageName].orEmpty()))
+            next = next + (own.packageName to (setOf(own.className) + next[own.packageName].orEmpty()))
         }
         // And the screen of the mode it is in (elder, kids), which the Home key opens instead.
         CoocaaHome.modeScreen(this)?.takeIf { isActivity(it.packageName, it.className) }?.let { mode ->
-            stockHomes = stockHomes + (mode.packageName to (stockHomes[mode.packageName].orEmpty() + mode.className))
+            next = next + (mode.packageName to (next[mode.packageName].orEmpty() + mode.className))
         }
+        stockHomes = next
         // Kept in the companion: a tile pressed while the guard is unbound still has to be
         // recognised as the stock launcher (see knownStockHomes).
-        knownStockHomes = stockHomes
+        knownStockHomes = next
     }
 
     /**
@@ -3023,16 +3056,20 @@ class HomeGuardService : AccessibilityService() {
          * so each Home there waited the full FRONT_AFTER_HOME_MS with PatchWall on screen (issue
          * #984). In these apps usage stats are read every DEAF_LOOK_MS from the press on.
          */
-        private var quietHomeApps: Set<String>? = null
+        @Volatile private var quietHomeApps: Set<String>? = null
 
         private const val QUIET_HOME_PREFS = "guard_quiet_home"
         private const val QUIET_HOME_MAX = 20
 
-        private fun quietHomeApps(context: Context): Set<String> = quietHomeApps
-            ?: context.getSharedPreferences(QUIET_HOME_PREFS, Context.MODE_PRIVATE)
-                .getStringSet("apps", null).orEmpty().toSet().also { quietHomeApps = it }
+        private fun quietHomeApps(context: Context): Set<String> {
+            if (!GuardSetup.isUserUnlocked(context)) return emptySet()
+            return quietHomeApps
+                ?: context.getSharedPreferences(QUIET_HOME_PREFS, Context.MODE_PRIVATE)
+                    .getStringSet("apps", null).orEmpty().toSet().also { quietHomeApps = it }
+        }
 
         private fun noteQuietHomeApp(context: Context, pkg: String) {
+            if (!GuardSetup.isUserUnlocked(context)) return
             val now = quietHomeApps(context)
             if (pkg in now) return
             val next = (now + pkg).toList().takeLast(QUIET_HOME_MAX).toSet()

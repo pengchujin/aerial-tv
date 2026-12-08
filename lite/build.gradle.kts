@@ -56,6 +56,7 @@ android {
     lint {
         // Old firmwares are the whole point; NewApi still guards every call above Android 4.0.
         disable += setOf("OldTargetApi", "ExpiredTargetSdkVersion")
+        fatal += "NewApi"
     }
     packaging {
         resources.excludes += setOf("/META-INF/**", "kotlin/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")

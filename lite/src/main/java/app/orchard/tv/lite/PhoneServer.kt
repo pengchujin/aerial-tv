@@ -205,7 +205,7 @@ class PhoneServer private constructor(private val context: Context, private val 
     }
 
     private fun page(): String = context.assets.open("web/index.html").bufferedReader().use { it.readText() }
-        .replace("{{DEVICE}}", Build.MODEL.replace("_", " "))
+        .replace("{{DEVICE}}", escapeHtml(Build.MODEL.replace("_", " ")))
 
     /** Every app Lite lists, by the name Home shows. */
     private fun loaded(): List<AppEntry> = onMain { (ops.home().filter { it.folder == null } + ops.folderApps().values.flatten() + ops.hidden()).distinctBy { it.key } }
@@ -325,11 +325,18 @@ class PhoneServer private constructor(private val context: Context, private val 
         val library = isApp && !own && IconLibrary.has(key)
         val picked = if (own || !isApp) null
             else CustomIcons.load(key) ?: if (library && AppCatalog.usesLibrary(key)) IconLibrary.load(key) else null
-        val art = picked ?: (if (isApp && (own || library)) ops.ownArt(app) else null) ?: app.tile
+        val owned = if (picked == null && isApp && (own || library)) ops.ownArt(app) else null
+        val art = picked ?: owned ?: app.tile
         // Flattened onto black: the cut corners would turn black in a JPEG anyway.
         val flat = Bitmap.createBitmap(art.width, art.height, Bitmap.Config.RGB_565)
-        android.graphics.Canvas(flat).apply { drawColor(Color.BLACK); drawBitmap(art, 0f, 0f, null) }
-        return jpeg(flat, 85).also { flat.recycle() }
+        try {
+            android.graphics.Canvas(flat).apply { drawColor(Color.BLACK); drawBitmap(art, 0f, 0f, null) }
+            return jpeg(flat, 85)
+        } finally {
+            flat.recycle()
+            if (picked != null && picked !== app.tile) picked.recycle()
+            if (owned != null && owned !== app.tile) owned.recycle()
+        }
     }
 
     /** The library's pictures of an app on this TV, as the full app's PhoneServer.libraryChoices. */
@@ -396,12 +403,19 @@ class PhoneServer private constructor(private val context: Context, private val 
         val files = HashMap<String, String>()
         session.parseBody(files)
         var added = 0
+        var lastId: String? = null
         // NanoHTTPD keeps each part in a temp file; several photos arrive as photo, photo1, photo2...
         files.values.forEach { path ->
             val f = File(path)
-            if (f.exists() && f.length() > 0 && f.inputStream().use { Wallpapers.addPhoto(it) } != null) added++
+            if (f.exists() && f.length() > 0) {
+                val id = f.inputStream().use { Wallpapers.addPhoto(it) }
+                if (id != null) { added++; lastId = id }
+            }
         }
-        if (added > 0) onMain { ops.wallpaperChanged(rebake = false) }
+        if (added > 0) onMain {
+            lastId?.let { Wallpapers.select(it) }
+            ops.wallpaperChanged(rebake = true)
+        }
         return json(state().put("added", added))
     }
 
@@ -429,14 +443,22 @@ class PhoneServer private constructor(private val context: Context, private val 
     }
 
     // NanoHTTPD writes the whole body to the cache before we see it; keep a stray upload from filling the TV.
-    private fun tooLarge(session: IHTTPSession): Boolean = (session.headers["content-length"]?.toLongOrNull() ?: 0L) > MAX_UPLOAD
+    private fun tooLarge(session: IHTTPSession, limit: Long = MAX_UPLOAD): Boolean {
+        val te = session.headers["transfer-encoding"].orEmpty()
+        if (te.contains("chunked", ignoreCase = true)) return true
+        val raw = session.headers["content-length"] ?: return false
+        val len = raw.trim().toLongOrNull() ?: return true
+        return len < 0L || len > limit
+    }
 
     private fun form(session: IHTTPSession): Map<String, String> {
+        if (tooLarge(session, 64L * 1024)) error("form body too large")
         session.parseBody(HashMap())
         return session.parameters.mapValues { it.value.firstOrNull().orEmpty() }
     }
 
     /** As the full app: five wrong PINs in a row and none is taken for a minute. */
+    @Synchronized
     private fun pinOk(pin: String?): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
         if (pin.isNullOrEmpty() || now < pinRestUntil) return false
@@ -444,8 +466,19 @@ class PhoneServer private constructor(private val context: Context, private val 
         if (++pinMisses >= 5) { pinMisses = 0; pinRestUntil = now + 60_000L }
         return false
     }
-    @Volatile private var pinMisses = 0
-    @Volatile private var pinRestUntil = 0L
+    private var pinMisses = 0
+    private var pinRestUntil = 0L
+
+    private fun escapeHtml(text: String): String = buildString(text.length) {
+        for (ch in text) when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(ch)
+        }
+    }
 
     private fun kidsState(): JSONObject {
         val now = System.currentTimeMillis()

@@ -35,7 +35,7 @@ object Weather {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var app: Context
-    private var lastAttempt = 0L
+    private var lastAttempt = Long.MIN_VALUE / 2
     @Volatile private var failed = false
     /** Failed readings in a row: the retry waits 3, 6, 12 ... minutes, at most an hour (issue #1576). */
     @Volatile private var failures = 0
@@ -62,12 +62,13 @@ object Weather {
     /** Fetches on [run] (a background executor) when due; [done] on the main thread when it changed. */
     fun refreshIfStale(run: (Runnable) -> Unit, force: Boolean = false, networkUp: Boolean = false, done: () -> Unit) {
         if (!::prefs.isInitialized) return
-        val since = System.currentTimeMillis() - lastAttempt
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        val since = if (lastAttempt < 0L) REFRESH_MS else nowElapsed - lastAttempt
         // A network come up after a failed try is tried at once: Home started at boot before Wi-Fi
         // joined kept the weather of the day before (ZTE W152D, issue #1443).
         if (inFlight) return
         if (!force && since < REFRESH_MS && !(failed && (since >= retryMs() || networkUp))) return
-        lastAttempt = System.currentTimeMillis()
+        lastAttempt = nowElapsed
         inFlight = true
         run(Runnable {
             val reading = runCatching { fetch() }.onFailure { Log.w(TAG, "weather unavailable", it) }.getOrNull()

@@ -98,7 +98,7 @@ object Brightness {
      * and the firmware refuses third-party writes to its own setting, so Aerial tracks the level it
      * set, seeded once per process from the panel itself when it has none.
      */
-    private var mitvLevel: Int? = null
+    @Volatile private var mitvLevel: Int? = null
 
     private const val PREFS = "aerial"
     private const val KEY_MITV_LEVEL = "mitv_backlight"
@@ -120,7 +120,7 @@ object Brightness {
      * [VidaaBacklight.active] is set by the level read that runs before Control Center opens.
      */
     fun notches(context: Context): Int? = when {
-        HisenseLaserPanel.usable(context) -> HisenseLaserPanel.LEVEL_MAX
+        HisenseLaserPanel.active -> HisenseLaserPanel.LEVEL_MAX
         VidaaBacklight.active -> VidaaBacklight.LEVEL_MAX
         else -> null
     }
@@ -309,7 +309,7 @@ private object JmgoDlp {
 
     private class Api(val manager: Any, val get: java.lang.reflect.Method, val set: java.lang.reflect.Method)
 
-    private var failed = false
+    @Volatile private var failed = false
     private var cached: Api? = null
 
     @Synchronized
@@ -392,7 +392,7 @@ private object TclPicture {
 private object TclPq {
     private class Api(val manager: Any, val get: java.lang.reflect.Method, val set: java.lang.reflect.Method, val current: Any, val save: Any)
 
-    private var failed = false
+    @Volatile private var failed = false
 
     private fun api(context: Context): Api? {
         if (failed) return null
@@ -431,7 +431,7 @@ private object TclPq {
  */
 private object SkyworthPicture {
     private class Api(val api: Any, val get: java.lang.reflect.Method, val set: java.lang.reflect.Method)
-    private var failed = false
+    @Volatile private var failed = false
     private var cached: Api? = null
 
     fun isSkyworth(context: Context): Boolean =

@@ -36,9 +36,13 @@ object CecSwitch {
             // The settings are in credential storage, and Compose state: read in here, on the main thread.
             if (!app.orchard.tv.guard.GuardSetup.isUserUnlocked(context)) return
             AerialSettings.init(context)
+            Restricted.init(context)
+            val enabled = AerialSettings.cecSwitch
+            val restricted = Restricted.active
+            val allowed = if (restricted) Restricted.allowed.toSet() else emptySet()
             val pending = goAsync()
             Thread {
-                try { onOneTouchPlay(context, intent) } finally { pending.finish() }
+                try { onOneTouchPlay(context, intent, enabled, restricted, allowed) } finally { pending.finish() }
             }.start()
         }
     }
@@ -51,11 +55,17 @@ object CecSwitch {
         }.onFailure { registered = false }
     }
 
-    private fun onOneTouchPlay(context: Context, intent: Intent) {
+    private fun onOneTouchPlay(
+        context: Context,
+        intent: Intent,
+        enabled: Boolean,
+        restricted: Boolean,
+        allowed: Set<String>,
+    ) {
         val extras = intent.extras
         // What it carries, for the diagnostics: only one firmware's has been seen, without its extras.
         DiagLog.i("cec: one touch play ${describe(extras)}")
-        if (!AerialSettings.cecSwitch) return
+        if (!enabled) return
         val sources = SystemProbe.sources(context)
         val texts = runCatching { texts(extras) }.getOrDefault(emptyList())
         val source = pick(sources.map { it.id }, texts) { parentOf(context, it) }?.let { id -> sources.firstOrNull { it.id == id } }
@@ -64,7 +74,7 @@ object CecSwitch {
             return
         }
         // Kids and Elders mode switches only to the inputs it shows.
-        if (Restricted.active && SOURCE_KEY_PREFIX + source.id !in Restricted.allowed) {
+        if (restricted && SOURCE_KEY_PREFIX + source.id !in allowed) {
             DiagLog.i("cec: ${source.label} not opened (kids)")
             return
         }

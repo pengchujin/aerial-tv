@@ -44,6 +44,11 @@ internal object HisenseLaserPanel {
     @Volatile
     private var cached: Any? = null
 
+    /** True once [rawLevel] has answered as a laser set; read by [Brightness.notches] without Binder IPC. */
+    @Volatile
+    var active: Boolean = false
+        private set
+
     private fun pictureManager(context: Context): Any? {
         cached?.let { return it }
         synchronized(this) {
@@ -72,7 +77,7 @@ internal object HisenseLaserPanel {
         // The laser light path's own call: present on laser sets, absent on the others.
         if (method(pm, "getLaserOverLapOrCL0Mode") == null) return null
         val level = runCatching { method(pm, "getCustomBacklight")?.invoke(pm) as? Int }.getOrNull()
-        return level?.takeIf { it in 0..LEVEL_MAX }
+        return level?.takeIf { it in 0..LEVEL_MAX }.also { if (it != null) active = true }
     }
 
     /** Whether this set's brightness is the laser level. */

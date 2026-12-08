@@ -71,6 +71,9 @@ internal object FilmKeyFrame {
 
     @Volatile private var index: Index? = null
 
+    /** Drops the cached MP4 sample index and reusable sample buffer on low-memory signals. */
+    fun clearIndex() { index = null }
+
     private class Sample(val format: Format, val bytes: ByteArray, val timeUs: Long)
 
     /** Collects the video track's samples; [taken] is the first key frame once it is whole. */
@@ -352,7 +355,8 @@ internal object FilmKeyFrame {
             270 -> { xOfRow = IntArray(h) { px(1 - rowAt[it]) }; yOfCol = IntArray(w) { py(colAt[it]) }; xOfCol = IntArray(0); yOfRow = IntArray(0) }
             else -> { xOfCol = IntArray(w) { px(colAt[it]) }; yOfRow = IntArray(h) { py(rowAt[it]) }; xOfRow = IntArray(0); yOfCol = IntArray(0) }
         }
-        val pixels = IntArray(w * h)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val rowPixels = IntArray(w)
         // The chroma worked out once for the two pixels that share it: 1.793, 0.213, 0.533 and
         // 2.112, times 256 (BT.709); the luma's 1.164 and offset from [luma], the 0-255 range from
         // [clamp]. Worked out for each pixel with coerceIn, 1080p took 0.18-0.36 s on TCL MT5879.
@@ -363,7 +367,6 @@ internal object FilmKeyFrame {
                 val yBase = sy * yRow
                 val uBase = (sy / 2) * uRow
                 val vBase = (sy / 2) * vRow
-                val outBase = row * w
                 var lastCx = -1
                 var rv = 0; var gv = 0; var bv = 0
                 for (col in 0 until w) {
@@ -381,15 +384,15 @@ internal object FilmKeyFrame {
                     val r = clamp[((c + rv) shr 8) + CLAMP_OFFSET]
                     val g = clamp[((c + gv) shr 8) + CLAMP_OFFSET]
                     val bb = clamp[((c + bv) shr 8) + CLAMP_OFFSET]
-                    pixels[outBase + col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bb
+                    rowPixels[col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bb
                 }
+                out.setPixels(rowPixels, 0, w, 0, row, w, 1)
             }
         } else {
             // On its side: a row of the picture is a column of the stored frame.
             for (row in 0 until h) {
                 val sx = xOfRow[row]
                 val cx = sx / 2
-                val outBase = row * w
                 for (col in 0 until w) {
                     val sy = yOfCol[col]
                     val d = (u[(sy / 2) * uRow + cx * uPix].toInt() and 0xFF) - 128
@@ -398,11 +401,12 @@ internal object FilmKeyFrame {
                     val r = clamp[((c + 459 * e) shr 8) + CLAMP_OFFSET]
                     val g = clamp[((c - 55 * d - 136 * e) shr 8) + CLAMP_OFFSET]
                     val bb = clamp[((c + 541 * d) shr 8) + CLAMP_OFFSET]
-                    pixels[outBase + col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bb
+                    rowPixels[col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bb
                 }
+                out.setPixels(rowPixels, 0, w, 0, row, w, 1)
             }
         }
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, w, 0, 0, w, h) }
+        return out
     }
 
     /** 0-255 for any of -CLAMP_OFFSET until 256 + CLAMP_OFFSET: the BT.709 sums stay inside it. */

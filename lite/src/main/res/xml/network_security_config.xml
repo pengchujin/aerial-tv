@@ -6,4 +6,13 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
     </domain-config>
+    <!-- Older TVs may not trust Let's Encrypt or Bing TLS roots; Weather and Wallpapers fall back to HTTP. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">api.open-meteo.com</domain>
+        <domain includeSubdomains="false">geocoding-api.open-meteo.com</domain>
+        <domain includeSubdomains="false">ipinfo.io</domain>
+        <domain includeSubdomains="false">ipwho.is</domain>
+        <domain includeSubdomains="false">ipv4.icanhazip.com</domain>
+        <domain includeSubdomains="false">cn.bing.com</domain>
+    </domain-config>
 </network-security-config>

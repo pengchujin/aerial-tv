@@ -43,6 +43,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import app.orchard.tv.ui.components.frozenDisplay
 import app.orchard.tv.ui.components.smoothBorder
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -107,7 +108,8 @@ import app.orchard.tv.ui.components.Pressable
 import app.orchard.tv.ui.components.frozen
 import app.orchard.tv.ui.components.glassEdge
 import app.orchard.tv.ui.components.rememberFrostSwap
-import app.orchard.tv.ui.components.smoothMask
+import androidx.compose.ui.graphics.asAndroidPath
+import app.orchard.tv.ui.components.smoothRectPath
 import app.orchard.tv.ui.theme.Glyph
 import app.orchard.tv.ui.theme.GlyphIcon
 import app.orchard.tv.ui.theme.LocalReducedMotion
@@ -179,10 +181,16 @@ fun rememberNow(): State<LocalDateTime> {
  * tvOS and the iPhone's lock screen: the screensaver's clock takes over from Home's, and the two
  * must read the same.
  */
+private val TIME_FMT_12 = DateTimeFormatter.ofPattern("h:mm")
+private val TIME_FMT_24 = DateTimeFormatter.ofPattern("H:mm")
+
 @Composable
 fun timeText(now: LocalDateTime): String {
-    val twelve = twelveHour(LocalContext.current, AerialSettings.clockHours)
-    return now.format(DateTimeFormatter.ofPattern(if (twelve) "h:mm" else "H:mm"))
+    val context = LocalContext.current
+    val hours = AerialSettings.clockHours
+    val minuteKey = now.hour * 60 + now.minute
+    val twelve = remember(hours, minuteKey) { twelveHour(context, hours) }
+    return remember(minuteKey, twelve) { now.format(if (twelve) TIME_FMT_12 else TIME_FMT_24) }
 }
 
 /** Whether to show 12-hour time: as chosen, or as the TV is set (24-hour where it says nothing). */
@@ -195,6 +203,7 @@ fun twelveHour(context: Context, hours: ClockHours): Boolean = when (hours) {
 @Composable
 fun dateText(now: LocalDateTime): String {
     val locale = Locale.getDefault()
+    val day = now.toLocalDate()
     // zh's best pattern runs the weekday into the date ("M月d日EEEE"); a space keeps them apart.
     val pattern = remember(locale) {
         DateFormat.getBestDateTimePattern(locale, "MMMMdEEEE")
@@ -203,8 +212,10 @@ fun dateText(now: LocalDateTime): String {
     }
     // Android's SimpleDateFormat (ICU), not java.time: through desugaring, java.time gave the month
     // its stand-alone form, "23 октябрь" in Russian where a date needs "23 октября".
-    val millis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    return SimpleDateFormat(pattern, locale).format(Date(millis))
+    return remember(day, locale, pattern) {
+        val millis = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        SimpleDateFormat(pattern, locale).format(Date(millis))
+    }
 }
 
 /**
@@ -280,7 +291,7 @@ fun HomeBackground(
             drawImage(shade, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low, alpha = stopped)
         }
         Box(Modifier.fillMaxSize().diagLayer("picture")) {
-            Pictures(backdrop, gridGlass ?: frosted, filmGlass.takeIf { glassAwaitsStop }, wallpaper, scroll, collapse, cover, filmStopped, toSaver)
+            Pictures(backdrop, gridGlass ?: frosted, filmGlass.takeIf { glassAwaitsStop }, wallpaper, scroll, collapse, cover, filmStopped, toSaver, saverReveal)
         }
         if (saverImage != null) Canvas(Modifier.fillMaxSize()) {
             val a = saverReveal()
@@ -322,6 +333,7 @@ private fun Pictures(
     cover: () -> Float,
     filmStopped: () -> Float,
     toSaver: () -> Float,
+    saverReveal: () -> Float,
 ) {
     // The grid's glass goes as the film carries on into the screensaver, as the apps do: the
     // screensaver over it is see-through, and the film showed frosted under it.
@@ -346,6 +358,8 @@ private fun Pictures(
             val film = cover()
             // On the top row, the film alone through the window: nothing of Compose's full-screen.
             if (film > 0.99f && scroll() < collapse * 0.3f) return@Canvas
+            // Once the carried photo screensaver fully covers the screen, skip drawing the occluded backdrop.
+            if (saverReveal() >= 0.99f) return@Canvas
             if (bmp == null) {
                 drawRect(Color.Black)
                 return@Canvas
@@ -439,8 +453,11 @@ private fun Plate(glass: ImageBitmap?, film: ImageBitmap?, filmPlate: Boolean, d
     var filmBottom by remember { mutableStateOf<ImageBitmap?>(null) }
     var smoke by remember { mutableStateOf<ImageBitmap?>(null) }
     val filmSwap = remember { Animatable(1f) }
-    LaunchedEffect(plate, screen, deepSmoke) {
-        if (plate == null || screen == Size.Zero) return@LaunchedEffect
+    LaunchedEffect(plate, screen, deepSmoke, filmPlate) {
+        if (plate == null || screen == Size.Zero || (!filmPlate && !deepSmoke && !Wallpapers.moves() && !Wallpapers.isSource())) {
+            smoke = null
+            return@LaunchedEffect
+        }
         smoke = withContext(Dispatchers.Default) { bakePlate(smokeGlass(if (deepSmoke) FILM_SMOKE_ALONE else FILM_SMOKE), screen, plate, with(density) { PlateCorner.toPx() }, with(density) { 1.2.dp.toPx() }) }
     }
     LaunchedEffect(film, plate, screen) {
@@ -587,14 +604,18 @@ private fun bakePlate(glass: ImageBitmap, screen: Size, plate: Rect, radius: Flo
     val h = plate.height.roundToInt().coerceAtLeast(1)
     val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
-    canvas.drawBitmap(
-        glass.asAndroidBitmap(),
-        Matrix().apply { setScale(screen.width / glass.width, screen.height / glass.height); postTranslate(-plate.left, -plate.top) },
-        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-    )
-    canvas.drawBitmap(smoothMask(w, h, radius), 0f, 0f, android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+    val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        shader = android.graphics.BitmapShader(
+            glass.asAndroidBitmap(),
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP,
+        ).apply {
+            setLocalMatrix(Matrix().apply { setScale(screen.width / glass.width, screen.height / glass.height); postTranslate(-plate.left, -plate.top) })
+        }
+    }
+    canvas.drawPath(smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(), fill)
     if (edge) canvas.drawBitmap(glassEdge(w, h, radius, rim).asAndroidBitmap(), 0f, 0f, null)
-    return out.frozen().asImageBitmap()
+    return out.frozenDisplay().asImageBitmap()
 }
 
 /**
@@ -722,10 +743,14 @@ fun ShelfClock(
  * Dropped at once on waking, the time jumped up to 24 dp in the first frame of its way back.
  */
 @Composable
-private fun heldDrift(saving: Boolean, now: LocalDateTime): DpOffset {
-    var held by remember { mutableStateOf(DpOffset.Zero) }
-    if (saving) held = saverDrift(now)
-    return held
+private fun heldDrift(saving: Boolean, now: LocalDateTime): () -> DpOffset {
+    val held = remember { mutableStateOf(DpOffset.Zero) }
+    val live = if (saving) saverDrift(now) else null
+    return remember(saving, live) {
+        {
+            if (live != null) live().also { held.value = it } else held.value
+        }
+    }
 }
 
 /** Inter's cap top below the top of a line of natural height, as a share of the font size. */
@@ -740,7 +765,7 @@ private const val CAP_HEIGHT = 0.727f
  * becomes the screensaver's rather than one fading out and another in. [fontSize] is the time's
  * size on Home and [capTop] where its digits' cap top lies in this element's box.
  */
-private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, capTop: Dp, drift: DpOffset = DpOffset.Zero): Modifier = composed {
+private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, capTop: Dp, drift: () -> DpOffset = { DpOffset.Zero }): Modifier = composed {
     // Where Home lays the time out, read before this element's own transform.
     var placed by remember { mutableStateOf<Pair<Rect, Float>?>(null) }
     onGloballyPositioned { placed = it.boundsInRoot() to it.findRootCoordinates().size.width.toFloat() }
@@ -748,6 +773,7 @@ private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, cap
             val p = progress()
             val (box, rootW) = placed ?: return@graphicsLayer
             if (p <= 0f) return@graphicsLayer
+            val d = drift()
             val s = SaverClockStyle.fontSize.toPx() / fontSize.toPx()
             val k = 1f + (s - 1f) * p
             transformOrigin = TransformOrigin(0f, 0f)
@@ -755,8 +781,8 @@ private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, cap
             scaleY = k
             val targetCapTop = SaverClockTop.toPx() + SaverClockStyle.fontSize.toPx() * CAP_TOP
             val targetLeft = if (AerialSettings.clockRight) rootW - SaverClockSide.toPx() - box.width * s else SaverClockSide.toPx()
-            translationX = p * (targetLeft - box.left + drift.x.toPx())
-            translationY = p * (targetCapTop - s * capTop.toPx() - box.top + drift.y.toPx())
+            translationX = p * (targetLeft - box.left + d.x.toPx())
+            translationY = p * (targetCapTop - s * capTop.toPx() - box.top + d.y.toPx())
             // The screensaver shows no time: Home's goes as the screensaver comes.
             if (!AerialSettings.screensaverClock) alpha = 1f - p
             // Its shadow lies outside the capBox: an offscreen buffer would cut it as it fades.

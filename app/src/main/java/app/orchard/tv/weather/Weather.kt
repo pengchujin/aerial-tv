@@ -74,6 +74,7 @@ object Weather {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
     private var lastAttempt = 0L
+    private var lastAttemptElapsed = Long.MIN_VALUE / 2
     private var job: Job? = null
 
     fun init(context: Context) {
@@ -115,7 +116,8 @@ object Weather {
 
     /** How long until [refreshIfStale] would fetch, at the earliest. */
     private fun dueInMs(): Long {
-        val since = System.currentTimeMillis() - lastAttempt
+        if (lastAttemptElapsed < 0L) return 0L
+        val since = android.os.SystemClock.elapsedRealtime() - lastAttemptElapsed
         return ((if (failed) retryMs() else REFRESH_MS) - since).coerceAtLeast(0L)
     }
 
@@ -123,7 +125,7 @@ object Weather {
     fun refreshIfStale(networkCameUp: Boolean = false) {
         if (!started) return
         if (job?.isActive == true) return
-        val since = System.currentTimeMillis() - lastAttempt
+        val since = if (lastAttemptElapsed < 0L) REFRESH_MS else android.os.SystemClock.elapsedRealtime() - lastAttemptElapsed
         if (since >= REFRESH_MS || (failed && (networkCameUp || since >= retryMs()))) refresh()
     }
 
@@ -165,6 +167,7 @@ object Weather {
 
     private fun refresh() {
         lastAttempt = System.currentTimeMillis()
+        lastAttemptElapsed = android.os.SystemClock.elapsedRealtime()
         lastResult = "pending"
         job?.cancel()
         job = scope.launch {
@@ -373,9 +376,23 @@ object Weather {
         return try {
             val code = c.responseCode
             if (code !in 200..299) throw HttpStatus(code)
-            c.inputStream.use { it.readBytes().decodeToString() }
+            c.inputStream.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_WEATHER_BYTES) error("weather response too large")
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray().decodeToString()
+            }
         } finally {
             c.disconnect()
         }
     }
+
+    private const val MAX_WEATHER_BYTES = 1024 * 1024
 }

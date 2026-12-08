@@ -129,24 +129,34 @@ object GuardSetup {
     private var screenOnWatch: BroadcastReceiver? = null
 
     // Synchronized: BootReceiver calls ensureEnabled off the main thread.
-    @Synchronized
     private fun watchScreenOn(context: Context, litNowCounts: Boolean = true) {
-        if (screenOnWatch != null) return
         val app = context.applicationContext
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                if (screenOnWatch !== this) return
-                runCatching { app.unregisterReceiver(this) }
-                screenOnWatch = null
-                Log.i(TAG, "screen on; putting Home Guard back after standby")
-                clearShutdown(app)
-                ensureEnabled(app)
+        var alreadyLit: BroadcastReceiver? = null
+        synchronized(this) {
+            if (screenOnWatch != null) return
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    val mine = synchronized(this@GuardSetup) {
+                        if (screenOnWatch !== this) false else {
+                            screenOnWatch = null
+                            true
+                        }
+                    }
+                    if (!mine) return
+                    runCatching { app.unregisterReceiver(this) }
+                    Log.i(TAG, "screen on; putting Home Guard back after standby")
+                    clearShutdown(app)
+                    ensureEnabled(app)
+                }
+            }
+            screenOnWatch = receiver
+            app.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON))
+            // Lit in between: the broadcast is already gone.
+            if (litNowCounts && context.getSystemService<PowerManager>()?.isInteractive == true) {
+                alreadyLit = receiver
             }
         }
-        screenOnWatch = receiver
-        app.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON))
-        // Lit in between: the broadcast is already gone.
-        if (litNowCounts && context.getSystemService<PowerManager>()?.isInteractive == true) receiver.onReceive(app, Intent(Intent.ACTION_SCREEN_ON))
+        alreadyLit?.onReceive(app, Intent(Intent.ACTION_SCREEN_ON))
     }
 
     /** Called by the guard at SCREEN_OFF: takes it out of the list and waits for the screen. */
@@ -398,8 +408,7 @@ object GuardSetup {
         // same process back, a second apart. Nor is starting at power-on a stop. On Xiaomi
         // MiTV-ASTP0 (Android 9) the boot and the first wake counted three, and PatchWall stayed
         // in front after that wake (issue #470). Nor is an update installed over Aerial.
-        if (revivalNoted || SystemClock.elapsedRealtime() < BOOT_START_MS) return
-        revivalNoted = true
+        if (SystemClock.elapsedRealtime() < BOOT_START_MS || !revivalNoted.compareAndSet(false, true)) return
         val updatedAt = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
         if (System.currentTimeMillis() - updatedAt in 0..BOOT_START_MS) return
         val now = System.currentTimeMillis()
@@ -409,8 +418,7 @@ object GuardSetup {
     }
 
     /** Whether this process has counted itself as revived; see noteRevival. */
-    @Volatile
-    private var revivalNoted = false
+    private val revivalNoted = java.util.concurrent.atomic.AtomicBoolean(false)
     private const val BOOT_START_MS = 2 * 60 * 1000L
 
     /** Whether the firmware has stopped Aerial three times or more in the last ten minutes. */
@@ -570,6 +578,8 @@ object GuardSetup {
      * setting but never binds the new version. Writing the list without Aerial and then with it
      * makes Android bind it again.
      */
+    @Volatile private var intentionalRebindUntil = 0L
+
     fun rebindIfStalled(context: Context) {
         if (HomeGuardService.isRunning) return
         rescanIfMissing(context)
@@ -585,6 +595,7 @@ object GuardSetup {
         // again (JmGO m7642_JmGO_H800, Android 9, issue #1888: the reporter's adb, "enabled true"
         // alone left it unbound, false then true brought it back and Home with it).
         if (jmgoHippo(context)) {
+            intentionalRebindUntil = SystemClock.uptimeMillis() + 3_500
             lastRevivedAt = SystemClock.elapsedRealtime()
             askJmgoHippo(context, enabled = false)
             val app = context.applicationContext
@@ -597,6 +608,7 @@ object GuardSetup {
             // A guard that had to be bound again counts as revived: whatever is in front came up
             // while it was not watching (MiTV-MFTR0, Android 11: woken from standby after Aerial's
             // screensaver, PatchWall stayed in front once the guard was back, issue #47).
+            intentionalRebindUntil = SystemClock.uptimeMillis() + 3_500
             lastRevivedAt = SystemClock.elapsedRealtime()
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.joinToString(":"))
             // Two writes in a row are coalesced and Android sees no change; give it a moment between.
@@ -626,6 +638,7 @@ object GuardSetup {
             fun others() = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
                 .split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it)?.flattenToString() != me }
             runCatching {
+                intentionalRebindUntil = SystemClock.uptimeMillis() + 3_500
                 Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others().joinToString(":"))
                 Handler(Looper.getMainLooper()).postDelayed({
                     runCatching { Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (others() + me).joinToString(":")) }
@@ -885,23 +898,36 @@ object GuardSetup {
         val app = context.applicationContext
         val handler = Handler(Looper.getMainLooper())
         val me = ComponentName(app, HomeGuardService::class.java).flattenToString()
+        val check = object : Runnable {
+            override fun run() {
+                if (listWatchTries >= LIST_WATCH_MAX_TRIES) return
+                if (SystemClock.elapsedRealtime() > LIST_WATCH_WINDOW_MS) return
+                // Aerial's own out-and-back write (rebindIfStalled) is under way: look once it is
+                // over, not never. The firmware can drop the entry in reply to that very write, and
+                // no later change would bring this check back.
+                val wait = intentionalRebindUntil - SystemClock.uptimeMillis()
+                if (wait > 0) {
+                    handler.removeCallbacks(this)
+                    handler.postDelayed(this, wait)
+                    return
+                }
+                val listed = Settings.Secure
+                    .getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                    .orEmpty().split(':')
+                    .any { ComponentName.unflattenFromString(it)?.flattenToString() == me }
+                if (listed) return
+                // Counted only when the entry was actually put back: standing out for standby,
+                // or a write another path had just made, must not use up the tries.
+                if (ensureEnabled(app)) {
+                    listWatchTries++
+                    Log.i(TAG, "the firmware dropped Home Guard from the enabled list; putting it back ($listWatchTries)")
+                }
+            }
+        }
         val watch = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
-                handler.postDelayed({
-                    if (listWatchTries >= LIST_WATCH_MAX_TRIES) return@postDelayed
-                    if (SystemClock.elapsedRealtime() > LIST_WATCH_WINDOW_MS) return@postDelayed
-                    val listed = Settings.Secure
-                        .getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                        .orEmpty().split(':')
-                        .any { ComponentName.unflattenFromString(it)?.flattenToString() == me }
-                    if (listed) return@postDelayed
-                    // Counted only when the entry was actually put back: standing out for standby,
-                    // or a write another path had just made, must not use up the tries.
-                    if (ensureEnabled(app)) {
-                        listWatchTries++
-                        Log.i(TAG, "the firmware dropped Home Guard from the enabled list; putting it back ($listWatchTries)")
-                    }
-                }, LIST_WATCH_DELAY_MS)
+                handler.removeCallbacks(check)
+                handler.postDelayed(check, LIST_WATCH_DELAY_MS)
             }
         }
         runCatching {

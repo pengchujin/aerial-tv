@@ -56,7 +56,7 @@ object MitvPanel {
     private const val PROBE_TOLERANCE = 2
 
 
-    private var verified: Boolean? = null
+    @Volatile private var verified: Boolean? = null
 
     /** True when this firmware keeps its panel level in [SETTING] instead of the AOSP brightness. */
     fun isAvailable(context: Context): Boolean =
@@ -112,15 +112,23 @@ object MitvPanel {
             val moved = readSettled(context)
             setDelta(context, -step)
             val restored = readSettled(context)
-            val ok = moved != null && restored != null &&
-                kotlin.math.abs(moved - (before + step)) <= PROBE_TOLERANCE &&
-                kotlin.math.abs(restored - before) <= PROBE_TOLERANCE
+            val ok = probeMatches(before, step, moved, restored)
             if (!ok) Log.w(TAG, "backlight transactions unverified ($before -> $moved -> $restored)")
             ok
         }
         verified = ok
         return ok
     }
+
+    /**
+     * Checks that the probe step actually moved the panel in the requested direction and returned
+     * near [before]. Checking tolerance alone would accept a no-op slot because `PROBE_STEP <= PROBE_TOLERANCE`.
+     */
+    internal fun probeMatches(before: Int, step: Int, moved: Int?, restored: Int?): Boolean =
+        moved != null && restored != null &&
+            moved != before && (moved - before) * step > 0 &&
+            kotlin.math.abs(moved - (before + step)) <= PROBE_TOLERANCE &&
+            kotlin.math.abs(restored - before) <= PROBE_TOLERANCE
 
     /**
      * Current panel level 1-100, as the firmware's `getBacklightStatus` reports it.
@@ -161,7 +169,7 @@ object MitvPanel {
             val reply = Parcel.obtain()
             try {
                 data.writeInterfaceToken(ITV_SETTING_MANAGER)
-                settingService.transact(TX_GET_BACKLIGHT_VALUE, data, reply, 0)
+                if (!settingService.transact(TX_GET_BACKLIGHT_VALUE, data, reply, 0)) return null
                 reply.readException()
                 reply.readInt()
             } finally {
@@ -199,7 +207,7 @@ object MitvPanel {
             try {
                 data.writeInterfaceToken(ITV_SETTING_MANAGER)
                 data.writeInt(delta)
-                settingService.transact(TX_SET_BACKLIGHT_VALUE, data, reply, 0)
+                if (!settingService.transact(TX_SET_BACKLIGHT_VALUE, data, reply, 0)) return
                 reply.readException()
             } finally {
                 reply.recycle()
@@ -242,7 +250,7 @@ object MitvPanel {
         try {
             data.writeInterfaceToken(ITV_SERVICE)
             data.writeString(ACCESSORY_NAME)
-            tvService.transact(slot, data, reply, 0)
+            if (!tvService.transact(slot, data, reply, 0)) return null
             reply.readException()
             reply.readStrongBinder()
         } finally {

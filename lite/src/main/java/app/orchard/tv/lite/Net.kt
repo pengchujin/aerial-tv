@@ -27,11 +27,25 @@ object Net {
         if (this is HttpsURLConnection) tls?.let { sslSocketFactory = it }
     }
 
+    private const val MAX_TEXT_BYTES = 2 * 1024 * 1024
+
     fun text(url: String): String {
         val c = open(url)
         try {
             if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
-            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            return c.inputStream.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_TEXT_BYTES) error("response exceeded $MAX_TEXT_BYTES bytes")
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray().toString(Charsets.UTF_8)
+            }
         } finally {
             c.disconnect()
         }
@@ -41,13 +55,16 @@ object Net {
     fun download(url: String, to: File) {
         val tmp = File(to.path + ".part")
         val c = open(url)
+        var renamed = false
         try {
             if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
             c.inputStream.use { input -> java.io.FileOutputStream(tmp).use { input.copyTo(it) } }
+            renamed = tmp.renameTo(to)
+            if (!renamed) error("could not keep $to")
         } finally {
             c.disconnect()
+            if (!renamed && tmp.exists()) tmp.delete()
         }
-        if (!tmp.renameTo(to)) { tmp.delete(); error("could not keep $to") }
     }
 }
 

@@ -138,6 +138,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val brightnessSteps = Channel<Int>(Channel.CONFLATED)
 
+    /** Pending non-XGIMI brightness step directions (+1 / -1), executed off the main thread. */
+    private val panelBrightnessSteps = Channel<Int>(Channel.UNLIMITED)
+
     /** XGIMI's light engine steps its own levels; every other TV steps the panel in percent. */
     private val xgimiBrightness by lazy { SystemProbe.hasXgimiBrightness }
 
@@ -206,6 +209,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // and doing the HAL call on the key's own thread left the row lagging behind the picture.
         viewModelScope.launch(Dispatchers.Default) {
             for (level in brightnessSteps) SystemProbe.setXgimiBrightnessLevel(level)
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            for (dir in panelBrightnessSteps) {
+                val updated = Brightness.adjust(context, dir)
+                withContext(Dispatchers.Main) {
+                    if (updated != null) brightness = updated
+                }
+            }
         }
         // A tile picture set or removed from the phone page.
         CustomIcons.onChange(customIconsChanged)
@@ -672,7 +683,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             brightnessSteps.trySend(Math.round(next * SystemProbe.xgimiBrightnessMax))
             return
         }
-        brightness = Brightness.adjust(context, direction)
+        brightnessActedAt = SystemClock.elapsedRealtime()
+        panelBrightnessSteps.trySend(direction)
     }
 
     fun toggleMute() {

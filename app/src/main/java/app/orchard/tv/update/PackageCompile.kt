@@ -47,16 +47,21 @@ internal object PackageCompile {
             ResultReceiver(null).writeToParcel(data, 0)
             binder.transact(SHELL_COMMAND, data, reply, 0)
             reply.readException()
+            out[1].close()
+            err[1].close()
+            // Small (a line or two), so the pipes never fill while the command runs.
+            val printed = ParcelFileDescriptor.AutoCloseInputStream(out[0]).bufferedReader().use { it.readText() } +
+                ParcelFileDescriptor.AutoCloseInputStream(err[0]).bufferedReader().use { it.readText() }
+            return printed.trim()
         } finally {
             data.recycle()
             reply.recycle()
-            input[0].close()
-            out[1].close()
-            err[1].close()
+            runCatching { input[0].close() }
+            runCatching { input[1].close() }
+            runCatching { out[0].close() }
+            runCatching { out[1].close() }
+            runCatching { err[0].close() }
+            runCatching { err[1].close() }
         }
-        // Small (a line or two), so the pipes never fill while the command runs.
-        val printed = ParcelFileDescriptor.AutoCloseInputStream(out[0]).bufferedReader().readText() +
-            ParcelFileDescriptor.AutoCloseInputStream(err[0]).bufferedReader().readText()
-        return printed.trim()
     }
 }

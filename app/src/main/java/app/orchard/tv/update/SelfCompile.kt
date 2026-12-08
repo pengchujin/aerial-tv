@@ -192,7 +192,7 @@ object SelfCompile {
         offered = false
         Log.i(TAG, "self compile: reinstalling (${if (auto) "auto" else "asked"}), odex ${odexBytes(app)} bytes")
         DiagLog.i("self compile: reinstalling (${if (auto) "auto" else "asked"})")
-        if (Build.VERSION.SDK_INT >= 28) Updates.reinstallSelf(app, auto)
+        if (Build.VERSION.SDK_INT >= 28) Thread({ Updates.reinstallSelf(app, auto) }, "self-compile-install").start()
     }
 
     /** ConfigReceiver's system_compile: ask the package manager now, whether asked or not (for testing on a TV). */

@@ -130,7 +130,7 @@ object Images {
     const val SHADE_LEFT = 0.2f
 
     fun shadeForHome(b: Bitmap): Bitmap {
-        val out = if (b.isMutable) b else b.copy(Bitmap.Config.ARGB_8888, true)
+        val out = if (b.isMutable) b else b.copy(Bitmap.Config.ARGB_8888, true).also { b.recycle() }
         val c = Canvas(out)
         val w = out.width.toFloat()
         val h = out.height.toFloat()

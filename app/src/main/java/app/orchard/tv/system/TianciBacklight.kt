@@ -59,6 +59,7 @@ internal object TianciBacklight {
                         app.bindService(Intent().setComponent(component), candidate, Context.BIND_AUTO_CREATE)
                     }.getOrDefault(false)
                     if (!bound) {
+                        runCatching { app.unbindService(candidate) }
                         connection = null
                     }
                 }
@@ -77,7 +78,9 @@ internal object TianciBacklight {
             service = binder
             ready.countDown()
         }
-        override fun onServiceDisconnected(name: ComponentName) { service = null }
+        override fun onServiceDisconnected(name: ComponentName) {
+            if (android.os.Build.VERSION.SDK_INT < 26) close() else service = null
+        }
         override fun onBindingDied(name: ComponentName) = close()
         override fun onNullBinding(name: ComponentName) = close()
         private fun close() {

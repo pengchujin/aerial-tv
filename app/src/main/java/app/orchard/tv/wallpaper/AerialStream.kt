@@ -140,12 +140,12 @@ object AerialStream {
         // 24 MB is 10–13 s of 1080p film, which is also when the next film starts loading; the 4K
         // files get about as many seconds.
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 30_000, 1_000, 2_000)
+            .setBufferDurationsMs(8_000, 20_000, 1_000, 2_000)
             .setTargetBufferBytes(
                 when (quality) {
-                    AerialQuality.DolbyVision -> 48
-                    AerialQuality.Uhd -> 32
-                    else -> 24
+                    AerialQuality.DolbyVision -> 36
+                    AerialQuality.Uhd -> 20
+                    else -> 16
                 } * 1024 * 1024,
             )
             .setPrioritizeTimeOverSizeThresholds(false)
@@ -161,6 +161,10 @@ object AerialStream {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ALL
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                // Keep the display's UI refresh rate: 29.97 fps aerials divide evenly into 60 Hz,
+                // whereas voting for 120 Hz on TCL MT5879 left Home stuck at 120 Hz (8.3 ms budget)
+                // after exiting the screensaver.
+                videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
             }
     }
 

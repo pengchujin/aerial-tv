@@ -162,7 +162,13 @@ fun VideoWallpaper(
         // The first film's shape, where it has played before: the view and the scaling are right
         // from its first frame, not after it (TCL MT5879 showed a turned film squeezed for a moment).
         if (first >= 0) filmShapes[films[first].id]?.let { shape = it }
-        return ExoPlayer.Builder(context).build().apply {
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(5_000, 15_000, 1_000, 2_000)
+            .setTargetBufferBytes(12 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        var posterJob: kotlinx.coroutines.Job? = null
+        return ExoPlayer.Builder(context).setLoadControl(load).build().apply {
             volume = 0f
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
             repeatMode = Player.REPEAT_MODE_ALL
@@ -198,7 +204,8 @@ fun VideoWallpaper(
                     val id = mediaItem?.mediaId ?: return
                     filmShapes[id]?.let { shape = it; videoScalingMode = scalingFor(it) }
                     if (copyGlassPossible || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-                    scope.launch {
+                    posterJob?.cancel()
+                    posterJob = scope.launch {
                         val poster = withContext(Dispatchers.IO) { Wallpapers.videoPoster(id, Wallpapers.screenW, Wallpapers.screenH) } ?: return@launch
                         Wallpapers.useLiveFrame(poster, id, 0L)
                         // And the plate's glass while it moves, made once from the first film's picture
@@ -273,8 +280,11 @@ fun VideoWallpaper(
         Wallpapers.leaveVideo(film, at)
         val spot = Wallpapers.videoSpot()
         if (spot?.first == film && kotlin.math.abs(spot.second - at) < SAME_SPOT_MS) return
+        catchUp?.cancel()
         catchUp = scope.launch {
-            frameOf(film, at, held = false)?.let { (frame, moment) -> Wallpapers.useLiveFrame(frame, film, moment) }
+            frameOf(film, at, held = false)?.let { (frame, moment) ->
+                Wallpapers.useLiveFrame(frame, film, moment, wanted = { player == null })
+            }
         }
     }
 

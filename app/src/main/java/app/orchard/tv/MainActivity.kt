@@ -285,6 +285,7 @@ class MainActivity : ComponentActivity() {
         val fresh = savedInstanceState == null
         FontWarmup.start(this)
         val uhd = UhdCanvas.scale(this)
+        if (DiagLog.softLayer(this)) app.orchard.tv.ui.components.allowHardwareBitmaps = false
         Wallpapers.init(this)
         // A receiver may have started the wallpapers with the app's size; Home's window is the one.
         Wallpapers.fitScreen(this)
@@ -428,6 +429,10 @@ class MainActivity : ComponentActivity() {
         DiagLog.i("trim memory, level $level")
         Wallpapers.trimMemory()
         TileFaces.trimMemory()
+        app.orchard.tv.ui.components.trimBakedShapes()
+        app.orchard.tv.ui.home.SaverFrames.clear()
+        app.orchard.tv.ui.home.VideoSaverFrames.latest = null
+        app.orchard.tv.wallpaper.FilmKeyFrame.clearIndex()
     }
 
     /** Aerial closing its own Home: handing over at boot, or reopening as Home. */
@@ -442,6 +447,11 @@ class MainActivity : ComponentActivity() {
         if (locked) runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOnReceiver) }
         runCatching { unregisterReceiver(externalAppsReceiver) }
+        drawLogger?.let { listener ->
+            runCatching { window.decorView.viewTreeObserver.removeOnDrawListener(listener) }
+            drawLogger = null
+        }
+        idleHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -554,8 +564,9 @@ class MainActivity : ComponentActivity() {
      * that reopen, and never on a stream the viewer muted.
      */
     private fun nudgeVolumeAfterReopen() {
-        Handler(Looper.getMainLooper()).postDelayed({
-            val am = getSystemService<AudioManager>() ?: return@postDelayed
+        val appCtx = applicationContext
+        idleHandler.postDelayed({
+            val am = appCtx.getSystemService<AudioManager>() ?: return@postDelayed
             runCatching {
                 if (Build.VERSION.SDK_INT >= 23 && am.isStreamMute(AudioManager.STREAM_MUSIC)) return@runCatching
                 val level = am.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -598,6 +609,7 @@ class MainActivity : ComponentActivity() {
 
     private var draws = 0
     private var keysLogged = 0
+    private var drawLogger: ViewTreeObserver.OnDrawListener? = null
 
     /** The press whose leftover volume repeats were last dropped; see dropVolumeKey. */
     private var staleVolumeDown = Long.MIN_VALUE
@@ -676,10 +688,12 @@ class MainActivity : ComponentActivity() {
             "display ${m.widthPixels}x${m.heightPixels} ${m.densityDpi}dpi, canvas density ${canvasDensity(m)}, uhd ${UhdCanvas.scale(this)} (${UhdCanvas.why}); $modes; " +
                 "hwui ${systemProperty("debug.hwui.renderer")}, soft_layer=${DiagLog.softLayer(this)}, soft_clock=${DiagLog.softClock(this)} (gles ${DiagLog.glesMajor(this)}), saver_fade_offscreen=${DiagLog.saverFadeOffscreen(this)}",
         )
-        window.decorView.viewTreeObserver.addOnDrawListener {
+        val listener = ViewTreeObserver.OnDrawListener {
             draws++
             if (draws <= 3) DiagLog.i("draw $draws: ${window.decorView.width}x${window.decorView.height}, hw=${window.decorView.isHardwareAccelerated}")
         }
+        drawLogger = listener
+        window.decorView.viewTreeObserver.addOnDrawListener(listener)
         // A heartbeat for the first two minutes: whether frames come at all, keys arrive and Home is in.
         for (s in 2..120 step 6) idleHandler.postDelayed({
             val asked = SystemClock.uptimeMillis()
@@ -1038,9 +1052,12 @@ class MainActivity : ComponentActivity() {
         SelfCompile.onHomeStarted(this)
         // The phone and computer page, at any time the TV is on (only once unlocked: its token is
         // in credential-protected storage).
-        lifecycleScope.launch(Dispatchers.IO) { PhoneServer.listen(this@MainActivity) }
-        GuardSetup.ensureEnabled(this)
-        idleHandler.postDelayed({ GuardSetup.rebindIfStalled(this) }, 5_000)
+        val appCtx = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            PhoneServer.listen(appCtx)
+            GuardSetup.ensureEnabled(appCtx)
+        }
+        idleHandler.postDelayed({ GuardSetup.rebindIfStalled(appCtx) }, 5_000)
         vm.reloadIfPackagesChanged()
         ContextCompat.registerReceiver(
             this, packageReceiver,

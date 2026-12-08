@@ -160,7 +160,11 @@ object KidsWatch {
             .onFailure { DiagLog.i("kids: could not bring Aerial back: $it") }
     }
 
-    private val appCache = HashMap<String, Boolean>()
+    private val appCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val usageWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "AerialKidsUsage").apply { isDaemon = true } } }
+    private val usageQueryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun clearAppCache() { appCache.clear() }
 
     /**
      * Whether the mode keeps [pkg] off the screen: once locked every app, else whatever is not
@@ -195,10 +199,23 @@ object KidsWatch {
             !homeInFront && app?.let { HomeGuardService.usageStatsAllowed(it) } == true
 
     private fun keepAwayByUsage(ctx: Context) {
-        val front = frontByUsage(ctx) ?: return
-        if (!keepsAway(ctx, front)) return
-        noteKeptAway(ctx, front)
-        bringBack(ctx, "$front in front (usage stats)")
+        if (!usageQueryInFlight.compareAndSet(false, true)) return
+        val appCtx = ctx.applicationContext
+        usageWorker.execute {
+            val front = try {
+                frontByUsage(appCtx)
+            } finally {
+                usageQueryInFlight.set(false)
+            }
+            if (front != null) {
+                handler.post {
+                    if (!watchesUsage()) return@post
+                    if (!keepsAway(appCtx, front)) return@post
+                    noteKeptAway(appCtx, front)
+                    bringBack(appCtx, "$front in front (usage stats)")
+                }
+            }
+        }
     }
 
     private fun frontByUsage(ctx: Context): String? = runCatching {

@@ -195,7 +195,7 @@ object IconLibrary {
         val keys = (sets ?: icons).keys()
         while (keys.hasNext()) {
             val pkg = keys.next()
-            if (!pkg.matches(Regex("[A-Za-z0-9_.]+"))) continue
+            if (!CustomIcons.isValidKey(pkg)) continue
             val choices = if (sets != null) {
                 val list = sets.getJSONArray(pkg)
                 (0 until list.length()).mapNotNull { i ->

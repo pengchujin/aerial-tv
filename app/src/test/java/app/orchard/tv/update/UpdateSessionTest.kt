@@ -82,8 +82,9 @@ class UpdateSessionTest {
     @Test
     fun downloadAndCommitDoNotClaimTheInstallerIsAlreadyVisible() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-        shadowOf(app.packageManager).setPackageArchiveInfo(apk.path, PackageInfo().apply {
-            packageName = app.packageName
+        val cert = UpdateSignerTest.certFromResource("update-tls/system-leaf.pem")
+        UpdateSignerTest.installSelfSigners(app, cert)
+        shadowOf(app.packageManager).setPackageArchiveInfo(apk.path, UpdateSignerTest.signedPackageInfo(app.packageName, cert).apply {
             setLongVersionCode(BuildConfig.VERSION_CODE + 1L)
         })
         Updates.testApk = File(app.cacheDir, "update-test.apk").apply { writeBytes(byteArrayOf(1, 2, 3)) }

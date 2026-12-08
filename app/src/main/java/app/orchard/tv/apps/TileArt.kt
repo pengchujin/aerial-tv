@@ -135,7 +135,7 @@ object TileArtFactory {
      */
     fun fromBanner(banner: Drawable): TileArt {
         val src = (banner as? BitmapDrawable)?.bitmap
-        val w = src?.width?.coerceAtMost(2 * W) ?: W
+        val w = src?.width?.coerceAtMost(W) ?: W
         val h = w * 9 / 16
         val back = createBitmap(w, h)
         Canvas(back).apply {
@@ -290,10 +290,15 @@ object TileArtFactory {
                 val x = left + (i % 3) * (tw + gap)
                 val y = pad + (i / 3) * (th + gap)
                 val flat = flatten(art)
-                paint.shader = android.graphics.BitmapShader(flat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    setLocalMatrix(android.graphics.Matrix().apply { setScale(tw / flat.width, th / flat.height); postTranslate(x, y) })
+                try {
+                    paint.shader = android.graphics.BitmapShader(flat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                        setLocalMatrix(android.graphics.Matrix().apply { setScale(tw / flat.width, th / flat.height); postTranslate(x, y) })
+                    }
+                    drawPath(smoothRect(RectF(x, y, x + tw, y + th), th * 0.14f), paint)
+                } finally {
+                    paint.shader = null
+                    flat.recycle()
                 }
-                drawPath(smoothRect(RectF(x, y, x + tw, y + th), th * 0.14f), paint)
             }
         }
         return finish(back, null)

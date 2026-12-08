@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  * [call] reports as null, so a transaction code can never land on some other method there.
  */
 internal class JamdeoBinder(private val component: ComponentName, private val descriptor: String) {
+    @Volatile private var appContext: Context? = null
     @Volatile private var binder: IBinder? = null
     @Volatile private var bound = false
     @Volatile private var ready = CountDownLatch(1)
@@ -35,9 +36,30 @@ internal class JamdeoBinder(private val component: ComponentName, private val de
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            binder = null
-            ready = CountDownLatch(1)
+            synchronized(this@JamdeoBinder) {
+                binder = null
+                if (android.os.Build.VERSION.SDK_INT < 26) {
+                    resetLocked()
+                } else {
+                    ready = CountDownLatch(1)
+                }
+            }
         }
+
+        override fun onBindingDied(name: ComponentName?) {
+            synchronized(this@JamdeoBinder) { resetLocked() }
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            synchronized(this@JamdeoBinder) { resetLocked() }
+        }
+    }
+
+    private fun resetLocked() {
+        binder = null
+        bound = false
+        ready.countDown()
+        appContext?.let { ctx -> runCatching { ctx.unbindService(connection) } }
     }
 
     /** Whether the firmware has this service, enabled and open to any app. */
@@ -52,10 +74,16 @@ internal class JamdeoBinder(private val component: ComponentName, private val de
         synchronized(this) {
             if (bound) return
             if (!present(context)) return
+            val app = context.applicationContext
+            appContext = app
+            ready = CountDownLatch(1)
             bound = runCatching {
-                context.applicationContext.bindService(Intent().setComponent(component), connection, Context.BIND_AUTO_CREATE)
+                app.bindService(Intent().setComponent(component), connection, Context.BIND_AUTO_CREATE)
             }.onFailure { Log.w(TAG, "Could not bind ${component.className}", it) }.getOrDefault(false)
-            if (!bound) ready.countDown()
+            if (!bound) {
+                runCatching { app.unbindService(connection) }
+                ready.countDown()
+            }
         }
     }
 

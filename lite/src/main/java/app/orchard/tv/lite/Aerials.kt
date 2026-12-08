@@ -100,35 +100,43 @@ class FilmProxy(private val context: Context) {
                 }
                 val path = request.split(' ').getOrNull(1) ?: return
                 val url = URLDecoder.decode(path.substringAfter("u=", ""), "UTF-8")
-                if (!url.startsWith("https://sylvan.apple.com/")) {
+                val parsed = runCatching { java.net.URI(url) }.getOrNull()
+                val allowed = parsed != null && parsed.scheme == "https" &&
+                    parsed.host == "sylvan.apple.com" && parsed.userInfo == null &&
+                    (parsed.port == -1 || parsed.port == 443)
+                if (!allowed) {
                     sock.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray())
                     return
                 }
                 val conn = URL(url).openConnection() as HttpsURLConnection
-                conn.sslSocketFactory = factory
-                conn.connectTimeout = 8_000
-                conn.readTimeout = 15_000
-                if (range != null) conn.setRequestProperty("Range", range)
-                val code = conn.responseCode
-                Log.i("AerialLite", "film proxy: ${range ?: "whole"} -> $code ${conn.getHeaderField("Content-Length")}")
-                val head = StringBuilder("HTTP/1.1 $code ${conn.responseMessage ?: ""}\r\n")
-                for (h in listOf("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag")) {
-                    conn.getHeaderField(h)?.let { head.append(h).append(": ").append(it).append("\r\n") }
-                }
-                head.append("Connection: close\r\n\r\n")
-                val out = sock.getOutputStream()
-                out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
-                val body = if (code >= 400) conn.errorStream else conn.inputStream
-                body?.use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
+                try {
+                    conn.sslSocketFactory = factory
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 8_000
+                    conn.readTimeout = 15_000
+                    if (range != null) conn.setRequestProperty("Range", range)
+                    val code = conn.responseCode
+                    Log.i("AerialLite", "film proxy: ${range ?: "whole"} -> $code ${conn.getHeaderField("Content-Length")}")
+                    val head = StringBuilder("HTTP/1.1 $code ${conn.responseMessage ?: ""}\r\n")
+                    for (h in listOf("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag")) {
+                        conn.getHeaderField(h)?.let { head.append(h).append(": ").append(it).append("\r\n") }
                     }
+                    head.append("Connection: close\r\n\r\n")
+                    val out = sock.getOutputStream()
+                    out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
+                    val body = if (code >= 400) conn.errorStream else conn.inputStream
+                    body?.use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                    out.flush()
+                } finally {
+                    conn.disconnect()
                 }
-                out.flush()
-                conn.disconnect()
             }.onFailure { Log.i("AerialLite", "film proxy: ${it.javaClass.simpleName}: ${it.message}") }
         } finally {
             runCatching { sock.close() }

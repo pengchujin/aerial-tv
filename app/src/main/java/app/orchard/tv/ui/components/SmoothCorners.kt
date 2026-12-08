@@ -49,16 +49,16 @@ fun smoothRectPath(rect: Rect, radius: Float, bottomRadius: Float = radius, smoo
 /** White inside a [w]×[h] rect with continuous corners, clear outside; made once per size. */
 fun smoothMask(w: Int, h: Int, radius: Float, bottomRadius: Float = radius): Bitmap =
     baked(listOf("mask", w, h, radius, bottomRadius)) {
-        createBitmap(w, h).also {
+        createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
             val path = smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius, bottomRadius).asAndroidPath()
             Canvas(it).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-        }.frozen()
+        }.frozenAlpha()
     }
 
 /** White in a band [width] wide just inside a [w]×[h] continuous outline, clear elsewhere; made once per size. */
 fun smoothRing(w: Int, h: Int, radius: Float, width: Float): Bitmap =
     baked(listOf("ring-in", w, h, radius, width)) {
-        createBitmap(w, h).also {
+        createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
             val canvas = Canvas(it)
             canvas.drawPath(
                 smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(),
@@ -68,7 +68,7 @@ fun smoothRing(w: Int, h: Int, radius: Float, width: Float): Bitmap =
                 smoothRectPath(Rect(width, width, w - width, h - width), (radius - width).coerceAtLeast(0f)).asAndroidPath(),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) },
             )
-        }.frozen()
+        }.frozenAlpha()
     }
 
 /**
@@ -82,7 +82,7 @@ fun smoothCut(src: Bitmap, w: Int, h: Int, radius: Float): Bitmap =
                 .apply { setLocalMatrix(Matrix().apply { setScale(w.toFloat() / src.width, h.toFloat() / src.height) }) }
         }
         Canvas(it).drawPath(smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(), fill)
-    }.frozen()
+    }.frozenDisplay()
 
 /**
  * clip + background with continuous corners: the baked mask in [color], one image draw, nothing
@@ -122,6 +122,11 @@ fun Modifier.smoothBorder(width: Dp, color: Color, radius: Dp): Modifier = drawW
     }
 }
 
+/** Disabled when software rendering (`soft_layer`) is forced or under Robolectric JVM tests. */
+@Volatile
+var allowHardwareBitmaps: Boolean =
+    android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.FINGERPRINT != "robolectric"
+
 /**
  * An immutable copy. The renderer uploads an immutable bitmap once; a mutable one used in a shader
  * is copied and uploaded again whenever the drawing that uses it is recorded, which for the plate
@@ -129,11 +134,31 @@ fun Modifier.smoothBorder(width: Dp, color: Color, radius: Dp): Modifier = drawW
  */
 fun Bitmap.frozen(): Bitmap = copy(Bitmap.Config.ARGB_8888, false).also { recycle() }
 
+private fun Bitmap.frozenAlpha(): Bitmap = copy(Bitmap.Config.ALPHA_8, false).also { recycle() }
+
+/**
+ * Hardware-backed immutable copy on Android 8+ for bitmaps drawn exclusively by hardware-accelerated
+ * Compose canvases, avoiding a duplicate Native Heap pixel copy alongside GPU memory.
+ */
+fun Bitmap.frozenDisplay(recycleOriginal: Boolean = true): Bitmap {
+    if (allowHardwareBitmaps && android.os.Build.VERSION.SDK_INT >= 26) {
+        val hw = runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+        if (hw != null) {
+            if (recycleOriginal) recycle()
+            return hw
+        }
+    }
+    return if (recycleOriginal) frozen() else if (isMutable) copy(Bitmap.Config.ARGB_8888, false) else this
+}
+
 private val bakes = object : LinkedHashMap<List<Any>, Any>(16, 0.75f, true) {
     // Sizes come and go with layout (a panel opens, the screen rotates); a few dozen is plenty.
     // 64: panels' rows, keys, cards and their borders are baked too, each one small.
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, Any>?) = size > 64
 }
+
+/** Drops baked masks and edges on low-memory signals; recreated lazily when next drawn. */
+fun trimBakedShapes() = synchronized(bakes) { bakes.clear() }
 
 /** A drawing made once per [key] (its kind and sizes) and kept while it is in use. */
 @Suppress("UNCHECKED_CAST")
