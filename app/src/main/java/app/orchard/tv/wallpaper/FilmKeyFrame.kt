@@ -215,26 +215,46 @@ internal object FilmKeyFrame {
 
     private class Decoded(val bitmap: Bitmap, val codec: String, val decodeMs: Long, val convertMs: Long)
 
-    /** The names of the TV's decoders, or null where the list cannot be read (then all are tried). */
-    private val installedCodecs: Set<String>? by lazy {
+    /**
+     * The TV's decoders, each with the types it takes, or null where the list cannot be read (then
+     * the names in [DECODERS] are all tried).
+     */
+    private val installedCodecs: Map<String, Set<String>>? by lazy {
         runCatching {
             android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos
-                .filter { !it.isEncoder }.map { it.name }.toSet()
+                .filter { !it.isEncoder }
+                .associate { info -> info.name to info.supportedTypes.map { it.lowercase() }.toSet() }
         }.getOrNull()
+    }
+
+    /**
+     * The software decoders to try for [mime], in order: the known names in [DECODERS] the TV
+     * lists, then any other platform software decoder it lists for that type (the AOSP ones are
+     * named OMX.google.* before Codec2 and c2.android.* after). Letv X4-50 (MStar, Android 6) has
+     * neither known H.264 name, only OMX.google.ffh264.decoder, and no key frame could be had at
+     * all: the wallpaper fell back to a still days old whenever it paused (issue #1945, the
+     * reporter's media_codecs.xml).
+     */
+    internal fun softwareDecoders(mime: String, listed: Map<String, Set<String>>?): List<String> {
+        val known = DECODERS[mime].orEmpty()
+        if (listed == null) return known
+        val type = mime.lowercase()
+        val others = listed.filter { (name, types) ->
+            name !in known && type in types && (name.startsWith("OMX.google.") || name.startsWith("c2.android."))
+        }.keys.sorted()
+        return known.filter { it in listed } + others
     }
 
     /** [sample] decoded by a software decoder, at [w]×[h], with that decoder's name and the time each step took. */
     private fun decodeSample(sample: Sample, w: Int, h: Int): Decoded {
         val started = SystemClock.elapsedRealtime()
         val mime = sample.format.sampleMimeType!!
-        val names = DECODERS.getValue(mime)
         var codec: MediaCodec? = null
         var name = ""
         // Only decoders the TV lists: asked for one it lacks, TCL tcl_m7642 (Android 9, which has no
         // c2 decoders) crashed the process in JMediaCodec's constructor instead of throwing, every
         // time a frame was read (issue #1267, three dropbox records, SIGSEGV on a null pointer).
-        val listed = installedCodecs
-        for (n in names.filter { listed == null || it in listed }) {
+        for (n in softwareDecoders(mime, installedCodecs)) {
             codec = runCatching { MediaCodec.createByCodecName(n) }.getOrNull()
             if (codec != null) { name = n; break }
         }
