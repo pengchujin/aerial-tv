@@ -343,6 +343,14 @@ object SystemProbe {
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(SKYWORTH_DIGITAL_SETTINGS, "$SKYWORTH_DIGITAL_SETTINGS.activity.MainActivity")),
             // Baofeng AML_T962 (issue #1339): see BAOFENG_SETTINGS.
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(BAOFENG_SETTINGS, "$BAOFENG_SETTINGS.MainActivity")),
+            // Fire OS 8 (Amazon AFTTOR001, Panasonic-built, Android 11): ACTION_SETTINGS lands on a
+            // CTS stub (com.amazon.tv.settings.v2/.compliance.CTSDummySettingsHandler) that sends
+            // Home to Amazon's launcher, which the guard then took back to Aerial in 0.27 s, so
+            // Settings never showed. The real page is the launcher's MainSettingsActivity, exported
+            // for LEANBACK_SETTINGS; opened that way it stayed in front (issue #1947, the reporter's
+            // adb on the TV). Not one of the launcher's Home activities, so the guard leaves it.
+            Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
+                .setComponent(ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity")),
             Intent(Settings.ACTION_SETTINGS),
             // Konka Android TV 553 (Hi3751V553, Android 5.1.1) has neither of the above: its settings
             // are a second app, opened by component on the TV by the reporter (issue #918).
