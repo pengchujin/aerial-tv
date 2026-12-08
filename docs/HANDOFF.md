@@ -2,6 +2,11 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-08 发版）
+
+- **2.26（versionCode 183），2026-12-08 发布**（[v2.26](https://github.com/pengchujin/aerial-tv/releases/tag/v2.26)）：下面 12-08 巡检的 #1945 #1947 #1924 #1946；Lite 没改，Release 里附的还是 1.47（49），字节数和 2.25 时一样。**只发了已提交的 main**（f41462a，干净 worktree `/tmp/aerial-wt-1208` 编译），另一个会话没提交的手柄 / 鼠标改动不在里面。三个包签名 e089…6685，standard 单测在干净 worktree 全过。两台装正式包回归：小米 MFTR0（install-multiple + `assets/aerial-dm/31.dm`，speed-profile / install-dm）selftest 守护、主页键从设置 0.3 s、HDMI 1 / DTMB 打开后主页键回 Aerial；TCL（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed）守护约 30 s 内回到无障碍列表（两个 walleve 服务不变），主页键从浏览器 0.2–0.3 s，selftest `INPUTS=1` 7 个信号源都打开再回来；两台 `logcat -b crash` 没有 Aerial。官网已部署：两个域名 `/download/version.txt`=v2.26，notes.json 第一条 2.26，三个 APK 字节数和 Release 一致（standard 3251141、guard 3250849、lite 1014296），`/tools/install.sh`、`/tools/selftest.sh` 和仓库一致，`/diag/aerial-710.apk` 还在。四个修过的 issue 贴了发布链接（`local/triage/release-2.26-posts.py`），留着等确认。两台现在装的是正式包 2.26（183）；**下次发版 versionCode ≥ 184，Lite ≥ 50**。
+- 上一节说「测试包含另一个会话的手柄改动」的那个包已被正式包覆盖。
+
 ## 现状（2026-12-08 巡检）
 
 - **2026-12-08 全量巡检**（记录 `local/triage/2026-12-08-full.md`，回复 `replies-2026-12-08.py`，37 条已发）：343 issue / 72 PR，新 issue 29 个，有新回复 28 个，最后是用户发言的 72 个逐个读过（含 #1924 附件、#1913 #1880 的日志）。关了 10 个：#1916 #1906 #1887 用户确认 2.25 修好；#1942 #1926 实测结果进 README 后关；#1923 文档补进 README 后关；#1930 和 #1929 重复；#1927 是别人改包名的 HaloTV，不是我们的版本。复查时没有新 issue，剩下 35 个用户最后发言的都是之前定了不回的，#1839 等户主。**以下都在 main 上、没发版、没推送**：
