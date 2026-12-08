@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
         }.isSuccess
         DiagLog.i("onCreate before the user is unlocked; ${if (started) "left to" else "could not start"} ${fallback.packageName}/${fallback.name}")
         if (started) {
+            closingItself = true
             finish()
             watchHandOver(applicationContext)
         }
@@ -257,6 +258,7 @@ class MainActivity : ComponentActivity() {
         DiagLog.i("started as ${started.categories} in task $taskId; reopening as Home")
         return runCatching {
             startActivity(again)
+            closingItself = true
             finishAndRemoveTask()
             true
         }.getOrDefault(false)
@@ -428,7 +430,15 @@ class MainActivity : ComponentActivity() {
         TileFaces.trimMemory()
     }
 
+    /** Aerial closing its own Home: handing over at boot, or reopening as Home. */
+    private var closingItself = false
+
     override fun onDestroy() {
+        // Closed from outside, its task removed (Xiaomi's task centre on Android 6, issue #1946).
+        if (isFinishing && !isChangingConfigurations && !closingItself) {
+            DiagLog.i("Home closed from outside")
+            HomeGuardService.onAerialHomeRemoved()
+        }
         if (locked) runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOnReceiver) }
         runCatching { unregisterReceiver(externalAppsReceiver) }

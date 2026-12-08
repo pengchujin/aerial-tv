@@ -3265,6 +3265,35 @@ class HomeGuardService : AccessibilityService() {
         }
 
         /**
+         * Called when Aerial's Home activity was destroyed by someone else: its task removed, as
+         * Xiaomi's task centre does for 清空全部 on Android 6 (MiTV4-ANSM0, issue #1946). The
+         * process lived on, PatchWall was uncovered with no window change the guard saw, and with
+         * no usage stats there nothing told it; Home stayed on PatchWall until the next key. Aerial
+         * is Home and never closes its own Home, so unless an app comes up meanwhile (opened from
+         * the task centre), it is brought back. On MiTV-MFTR0 (Android 14) the same clear kills the
+         * process instead, and the revived guard brings Aerial back 0.6 s later (2026-12-08).
+         */
+        fun onAerialHomeRemoved() {
+            val s = instance ?: return
+            val before = s.lastWindow
+            s.handler.postDelayed({
+                if (aerialResumed || s.screenOff || SystemClock.uptimeMillis() < allowStockUntil) return@postDelayed
+                val now = s.lastWindow
+                // An app came up since, or the last window is one: the usual checks have it.
+                if (now != before && now != null && now.first != s.packageName && now.first !in s.stockHomes &&
+                    now.first !in TASK_CENTRE_PACKAGES) return@postDelayed
+                DiagLog.i("guard: Aerial's Home was closed from outside (window ${now?.first}); bringing Aerial back")
+                s.goHome()
+            }, HOME_REMOVED_MS)
+        }
+
+        /** How long after Aerial's Home was closed from outside to look; see onAerialHomeRemoved. */
+        private const val HOME_REMOVED_MS = 800L
+
+        /** Task centres whose window may be the last one seen when they close Aerial's task. */
+        private val TASK_CENTRE_PACKAGES = setOf("com.xiaomi.mitv.systemui", "com.android.systemui")
+
+        /**
          * Called when Aerial leaves the front: keys are no longer filtered from Android 12 on.
          * True when the pause is only Home's bounce (backOnPause) and Aerial is on its way back.
          */
