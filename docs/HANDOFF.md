@@ -2,7 +2,11 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-08，2.26 之后，未发布）
+## 现状（2026-12-08 下午，2.27 发版）
+
+- **2.27（versionCode 184）+ Aerial Lite 1.48（50），2026-12-08 发布**（[v2.27](https://github.com/pengchujin/aerial-tv/releases/tag/v2.27)）：下面一节的海信 VIDAA 两处（cb245c0）、鼠标 / 手柄防崩扩到手柄（55ed03f）、Neon 的加固和内存优化 + 守护列表检查等过自己重绑再查（d1067cf）。三个包签名 e089…，standard、guard 单测各 342 个全过，Lite lint 通过。两台装正式包回归：小米 MFTR0（install-multiple + 31.dm，speed-profile / install-dm）、TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后确定，compile speed，两个 walleve 服务保留）；selftest 守护、主页键（小米从设置 0.4 s、TCL 从浏览器 0.3 s）通过，`logcat -b crash` 没有 Aerial。装正式包之前用同代码的测试包看过：首页磁贴 / 底板、控制中心、照片屏保（小米）和航拍屏保（TCL）进出正常，TCL 一直 60 Hz。**没验证的**：屏保开始 1.1 s 隐藏 Home 那一刻（截图抓不到）、安卓 8/9 上的硬件位图、海信 H43E3A（没真机）、Lite 在安卓 4 上。小米控制中心亮度显示 1，2.26 上也一样，不是这版改的。**下次发版 versionCode ≥ 185，Lite ≥ 51。**
+
+## 现状（2026-12-08，2.26 之后，已随 2.27 发布）
 
 - **海信 H43E3A（VIDAA_TV，MSD6A648，安卓 6）两处**，来自报告人私下发来的逆向报告（没有 issue，报告人自己用 App 实测过接口；见 [hisense-vidaa.md](devices/hisense-vidaa.md) 末节）：
   - 从 HDMI 回 Aerial 后中间件停在 HDMI → 闪 HDMI 画面、别的 App 硬解失败：`HisenseSources.releaseToAndroid`，`MainActivity.resumeWork` 150 / 850 ms 后在后台线程切回 2562（`releaseInput`）。
