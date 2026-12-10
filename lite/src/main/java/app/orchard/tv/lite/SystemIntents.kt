@@ -214,6 +214,17 @@ object SystemIntents {
         if (runCatching { pm.resolveActivity(mstar, 0)?.activityInfo }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(mstar) }.isSuccess
         ) return true
+        // Konka's TV page, on the input last used; the remote's source key switches there. What
+        // Konka TV348 (MStar, Android 4.4) showed when its owner opened the inputs (the full app's
+        // issue #1938, the reporter's dumpsys); the full app's KonkaSources opens it the same way.
+        // Not verified from Lite on that TV. Last, so no TV that opened one above changes.
+        val konka = ComponentName("com.konka.tvsettings", "com.konka.tvsettings.RootActivity")
+        if (runCatching { pm.getActivityInfo(konka, 0) }.getOrNull()?.exported == true &&
+            runCatching {
+                context.startActivity(Intent("com.konka.tvsettings.intent.action.RootActivity").setComponent(konka)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        ) return true
         return false
     }
 
