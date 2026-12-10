@@ -382,7 +382,8 @@ class HomeGuardService : AccessibilityService() {
     }
 
     /**
-     * Without usage stats to ask (see coveredAerial): Aerial's Home was brought back, covered with no
+     * Without usage stats to ask (see coveredAerial), or with them naming a stock launcher's package
+     * in front (see coveredUnseen): Aerial's Home was brought back, covered with no
      * window change within moments of showing, and is still not resumed. Xiaomi MiTV-MTEQ0 (Android
      * 10) started PatchWall's BootActivity, its 15 s start-up advert, 1.6 s after the boot take-over
      * and then uncovered PatchWall; the boot rechecks found Aerial's window last and left it there
@@ -399,7 +400,11 @@ class HomeGuardService : AccessibilityService() {
         // front, so its own resume can be later than the open (issue #1725: covered 321 ms after
         // showing, 0.6 s after TVBox was opened again).
         if (BootOpen.openedWithin(this, COVERED_UNSEEN_MS)) return false
-        if (aerialResumedAt < broughtBackAt || aerialPausedAt - aerialResumedAt !in 0 until COVERED_UNSEEN_MS) return false
+        // Usage stats, when they name an app, overrule the timing: only a stock launcher's package
+        // counts as the cover. Sony BRAVIA VH2 (Android 12): an HDMI-CEC wake opened com.sony.dtv.tvx
+        // 1.5 s after Home showed, and the guard pulled Aerial over the HDMI input.
+        val front = frontByUsage()
+        if (!coveredUnseen(aerialResumedAt, aerialPausedAt, broughtBackAt, front, stockHomes.keys)) return false
         Log.i(TAG, "Aerial's Home was covered ${aerialPausedAt - aerialResumedAt} ms after it showed, with no window change")
         return true
     }
@@ -2789,6 +2794,27 @@ class HomeGuardService : AccessibilityService() {
         /** Linux input codes of a remote's Home key: KEY_HOME and KEY_HOMEPAGE; see isStrayHome. */
         private const val SCAN_KEY_HOME = 102
         private const val SCAN_KEY_HOMEPAGE = 172
+
+        /**
+         * See aerialCoveredUnseen: Aerial's Home, resumed at [resumedAt] after the guard's last
+         * bring-back at [broughtBackAt], was paused within moments at [pausedAt]. [usageFront] is
+         * the app usage stats name in front (not Aerial), null when they cannot be read or name none;
+         * [stockHomePackages] the stock launchers. The timing alone decides only when usage stats name
+         * nothing; when they name an app outside the stock launchers, that app is what covered Home and
+         * it is left in front. Sony BRAVIA VH2 (Android 12): an HDMI-CEC wake opened com.sony.dtv.tvx,
+         * the TV player, 1.5 s after Aerial's Home showed; taken for a cover, the input was closed. Any
+         * activity of a stock launcher's package still counts, as its start-up advert is no Home activity.
+         */
+        internal fun coveredUnseen(
+            resumedAt: Long,
+            pausedAt: Long,
+            broughtBackAt: Long,
+            usageFront: Pair<String, String>?,
+            stockHomePackages: Set<String>,
+        ): Boolean {
+            if (usageFront != null && usageFront.first !in stockHomePackages) return false
+            return resumedAt >= broughtBackAt && pausedAt - resumedAt in 0 until COVERED_UNSEEN_MS
+        }
 
         /** See isStrayHome; [lettered] is a keyboard with letters. */
         internal fun strayHome(keyCode: Int, scanCode: Int, lettered: Boolean): Boolean = when (keyCode) {
