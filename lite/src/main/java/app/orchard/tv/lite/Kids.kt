@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 /** The full app's RestrictedKind. */
@@ -126,12 +127,21 @@ object KidsTime {
      * without a clock of their own start at a past date until the network sets the time, and a
      * power cut used to wipe the day's minutes and a break (full app's KidsTime.isNewDay, #1826).
      */
-    fun isNewDay(stored: String, today: String): Boolean = stored.isEmpty() || today > stored
+    fun isNewDay(stored: String, today: String): Boolean = stored.isEmpty() || asciiDigits(today) > asciiDigits(stored)
 
-    /** "2026-11-02": the day the usage counts for. */
+    /**
+     * "2026-11-02": the day the usage counts for. Always ASCII digits: the default locale's
+     * format writes Arabic, Persian or Bengali digits, which compare after every ASCII date, so
+     * the day never rolled over once the TV's language changed.
+     */
     fun dayOf(now: Long, zone: TimeZone = TimeZone.getDefault()): String {
         val c = calendar(now, zone)
-        return "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    }
+
+    /** A day stored by an older build in the locale's digits, read as ASCII. */
+    private fun asciiDigits(day: String): String = buildString(day.length) {
+        for (ch in day) append(if (Character.isDigit(ch)) '0' + Character.digit(ch, 10) else ch)
     }
 
     fun startOfNextDay(now: Long, zone: TimeZone = TimeZone.getDefault()): Long = calendar(now, zone).apply {
