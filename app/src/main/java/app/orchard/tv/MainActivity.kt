@@ -82,6 +82,7 @@ import app.orchard.tv.system.BootOpen
 import app.orchard.tv.system.CecSwitch
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.FrameStats
+import app.orchard.tv.system.HisiliconTpvSources
 import app.orchard.tv.wallpaper.AerialFormats
 import app.orchard.tv.wallpaper.ScreensaverMode
 import app.orchard.tv.system.SystemScreensaver
@@ -1272,6 +1273,7 @@ class MainActivity : ComponentActivity() {
             // brought Aerial back 0.2 s after the tile opened it (MiTV-MFFU0, issue #1918, the
             // reporter's log; MiTV-MFTR0 the same). Opened on purpose, like PatchWall's own tile.
             if (app.shortcut != null) allowInputThroughHome(app.launchIntent())
+            if (HisiliconTpvSources.open(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
         } catch (e: Exception) {
@@ -1352,6 +1354,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         FilmAfterInput.noteOpened(this, intent)
+        if (HisiliconTpvSources.open(this, intent)) return
         if (intent.hasExtra("inputSrc")) allowInputThroughHome(intent)
         // Older Konka: the input first, then its page, which only shows what is on (issue #710).
         if (KonkaSources.needsSwitch(intent)) {
