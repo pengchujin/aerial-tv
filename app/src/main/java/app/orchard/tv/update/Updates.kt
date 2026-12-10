@@ -751,11 +751,16 @@ object Updates {
         }
     }
 
+    /** Some Android 9 firmwares collect archive certificates only for GET_SIGNATURES. */
+    @Suppress("DEPRECATION")
+    private fun signerFlags(): Int = PackageManager.GET_SIGNATURES or
+        (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0)
+
     /** The APK's package info when it parses as this package, else null. */
     @Suppress("DEPRECATION")
     private fun verify(context: Context, file: File): PackageInfo? {
         if (!file.isFile) return null
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val flags = signerFlags()
         val info = runCatching { context.packageManager.getPackageArchiveInfo(file.path, flags) }.getOrNull() ?: return null
         return info.takeIf { it.packageName == context.packageName }
     }
@@ -767,13 +772,13 @@ object Updates {
     internal fun sameSigner(context: Context, apk: PackageInfo): Boolean {
         val pm = context.packageManager
         fun signers(info: PackageInfo?): Set<String>? {
-            val sigs = if (Build.VERSION.SDK_INT >= 28) {
+            val sigs = (if (Build.VERSION.SDK_INT >= 28) {
                 info?.signingInfo?.let { si -> si.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: si.signingCertificateHistory }
-            } else info?.signatures
+            } else null)?.takeIf { it.isNotEmpty() } ?: info?.signatures
             return sigs?.takeIf { it.isNotEmpty() }?.map { it.toCharsString() }?.toSet()
         }
         val theirs = signers(apk) ?: return false
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val flags = signerFlags()
         val ours = signers(runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull()) ?: return false
         return theirs == ours
     }
