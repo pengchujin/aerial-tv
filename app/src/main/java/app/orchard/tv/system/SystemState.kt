@@ -378,6 +378,9 @@ object SystemProbe {
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.pptv.setting", "com.pptv.setting.root.SettingsActivity")),
             // XGIMI GMUI (Z7X, Android 9) neither; its settings open by link (issue #241).
             Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.misckey.main/mainPage")),
+            // XGIMI XK03U (ironman, m7221, Android 8) neither; this activity of its settings app
+            // opens them (issue #1822, the reporter's adb on the TV).
+            Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.android.newsettings", "com.xgimi.newsettings.mock.MockActivity")),
             // Huawei smart screen V65 (HEGE-560, honghu818, Android 10) neither; its settings app
             // takes tvsetting:// links (issue #1394, the reporter's dumpsys package).
             Intent(Intent.ACTION_VIEW, Uri.parse("tvsetting://com.huawei.homevision.settings/main")),
