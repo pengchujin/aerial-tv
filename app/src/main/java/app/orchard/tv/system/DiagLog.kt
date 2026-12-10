@@ -51,6 +51,14 @@ object DiagLog {
     fun softLayer(context: Context): Boolean = prefs(context).getBoolean("soft_layer", false)
 
     /**
+     * Whether pictures drawn on Home (tiles, the plate, screensaver photos, the wallpaper) may be
+     * kept in graphics memory as HARDWARE bitmaps (Android 8+, since 2.27); hw_bitmaps false over
+     * ADB keeps them in the app's memory as before, for a TV where 2.27 brought a garbled screen
+     * and restarts (Hisense VIDAA T963D4, Amlogic T5M, Android 11, issue #1958). Read when Home starts.
+     */
+    fun hardwareBitmaps(context: Context): Boolean = prefs(context).getBoolean("hw_bitmaps", true)
+
+    /**
      * Whether Home's large clock is drawn from a picture made on the CPU (issue #1658): by default
      * on a GPU with OpenGL ES 2 only, where the large digits came out jagged (ZTE W152D, Mali-450);
      * soft_clock over ADB says yes or no on any TV.
