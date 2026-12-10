@@ -317,3 +317,11 @@ adb shell settings put global adb_enabled 0
 - main 上（2.26 之后）：`HisenseSources.releaseToAndroid`，Aerial 回到前台 150 ms 和 850 ms 各查一次（第二次兜住原桌面一闪后 `AppSwitchManager` 又写回 HDMI）；先用 `SourceManager` 反射，没有方法再用原始事务；3 秒内刚开过信号源、或主页壁纸是信号源时不做；只在有 tiletransition 服务的电视上排队。**没真机验证**。
 - **面板背光**：`com.jamdeo.tv.service/.ConfigurationService`（`IConfigurationRemoteService`，导出、不要权限）。`OPTION_BACKLIGHT_MODE = 0x03000016`、`OPTION_CUSTOM_BACKLIGHT = 0x03000017`；`getConfig`（tx 2）写 `source, option, 1`，回 `非 0, type, int`；`setConfig`（tx 1）写 `source, option, 1, 1(INT), value`，回 `非 0`。`libhs_dtv_middleware.so` 的 `HsEnergy::SetBacklightUserValue` 只收 0..30、且背光模式必须是 0（用户），所以写之前先把模式切 0；0 也有最低 PWM，不会黑屏。实测 25 → pwm 138、30 → 255，22–91 ms 生效。
 - main 上（2.26 之后）：`VidaaBacklight`，只在有 `/system/lib/hsmwlibs/libhs_dtv_middleware.so` 和 ConfigurationService 时接管（别的 VIDAA 的选项量程可能不同）；控制中心亮度行显示电视自己的 0–30 档、一下一档，开着时 700 ms 轮询（同激光机）。Lite 同步。**没真机验证**，单测用假服务核对了报文顺序。
+
+## HDMI ARC 音量显示（75E3F，Android 9）
+
+HDMI 2 ARC 连接小米电视音响 2.1 时，实体遥控器按一次音量减，音响从 32 降到 30，但 Android `STREAM_MUSIC` 和海信 `com.jamdeo.tv.AudioManager.getVolume()` 均保持 11；`Settings.System.volume_music` 为 5。固件 `getAudioOutputDevice()` 返回 2，对应 `EnumConstants.AudioOutputDevice.TIL_AUDIO_HDMI_ARC`。普通诊断 App 无需特权即可读取这些接口。现场 `getHdmiARCStatus()` 为 true，`getHdmiArcEnable()` 却为 false，所以不能仅凭这两个开关判断当前输出。
+
+`HisenseArcVolume` 在工作线程读取当前输出，动态获取固件的 ARC 和电视扬声器枚举。ARC 时控制中心保留扬声器图标、隐藏音量条，显示「外置音响 · ARC」；切回电视扬声器恢复数字。文字固定单行，超长时用省略号，不持续滚动。其他电视共用的 `cc_volume_external` 文案保持原样。输出未知或接口异常时回退已有检测，音量加减和静音逻辑不变。此固件没有标准 `hdmi_control` 服务，也没有直接暴露的 CEC 设备节点，尚未找到音响真实音量读数。
+
+验证：346 项 standard 单测通过，release 构建及 lintVital 通过。在 75E3F 上使用独立 guard release 测试包，连同 APK 自带的 28.dm 安装，确认 dexopt 为 speed-profile。本轮精简文案后复测：ARC 显示「外置音响 · ARC」，切到电视扬声器恢复数字 17 和音量条，切回 ARC 恢复短提示。另用仅限诊断包的临时资源覆盖制造英文长文案，确认单行省略号。短文案及超长文案的状态行在间隔 8 秒的截图中均逐像素一致，没有滚动。测试资源覆盖与独立测试包已移除，官方桌面保留。其他海信固件未真机验证。
