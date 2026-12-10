@@ -2,7 +2,11 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-10 巡检，2.27 之后，未发版）
+## 现状（2026-12-10 发版）
+
+- **2.28（versionCode 186）+ Aerial Lite 1.49（51），2026-12-10 发布**（[v2.28](https://github.com/pengchujin/aerial-tv/releases/tag/v2.28)）：下面一节的全部改动。三个包签名 e089…。小米 MFTR0：install-multiple + 31.dm（speed-profile / install-dm），selftest 守护、从设置 0.2 s 回 Aerial、8 个信号源。TCL MT5879：`install.sh guard`（adb 装被拒后走多屏互动），截图确认焦点在「同意」后确定，compile speed，两个 walleve 服务保留，selftest 守护、从浏览器 0.4 s 回 Aerial、7 个信号源。两台 `logcat -b crash` 没有 Aerial。官网已部署，version.txt 是 v2.28，三个 APK 从官网整包下载回来，字节数和 MD5 都和 Release 一致（这里到官网很慢、常中途断，要重试）。已给 #1955 #1960 #1857 #1822 #1938 #1958 和 PR #1969 #1968 #1970 #1965 贴 Release 链接。**下次发版 versionCode ≥ 187，Lite ≥ 52。**
+
+## 现状（2026-12-10 巡检，已随 2.28 发布）
 
 - 全量巡检：348 issue / 77 PR，最后是用户的 66 个逐个看过，归类在 `local/triage/2026-12-10-full.md`，回复脚本 `replies-2026-12-10.py`。关了 #1913 #1947 #1961 和 25 个十天没回音的（11-26 ~ 11-30）。
 - **合入 PR**：#1969（万播 WPB81 固件拒收 ADJUST_RAISE/LOWER 抛 IllegalArgumentException，退到 setStreamVolume，#1955）、#1968（守护：用量统计说前台是非原厂桌面包时不算「被原厂桌面悄悄盖住」，索尼 CEC 唤醒打开 HDMI 不再被拉回，#1960）、#1970（Lite 儿童模式日期键用 ASCII 数字）、#1965（飞利浦 / 腾讯极光海思电视用 `com.tencent.changeSignal` 广播列出并切换 HDMI；合入后加了只在有 `/proc/hisi/msp/hdmirx` 时启用，防极光盒子列出假 HDMI，cec471f）。**没合** #1971（海信 ARC 音量显示）：面板开着时无限跑马灯、改了全局「由音响控制」文案，请作者改。
