@@ -157,7 +157,9 @@ object SystemProbe {
     /**
      * TCL tcl_m7642 (雷鸟 65S515D, Android 9) has adjustStreamVolume note the change in battery stats,
      * which needs a system permission: it threw and Control Center crashed at the first step (issue
-     * #15). Setting the level is the way left there.
+     * #15). Setting the level is the way left there. Wanbo WPB81 (Hi3751V553, Android 9) rejects
+     * ADJUST_RAISE / ADJUST_LOWER with IllegalArgumentException("Bad direction ±1"), which crashed
+     * Control Center the same way (issue #1955, the reporter's logcat).
      */
     fun adjustVolume(context: Context, direction: Int, fromKey: Boolean = false, showUi: Boolean = false) {
         val am = context.getSystemService<AudioManager>() ?: return
@@ -182,7 +184,8 @@ object SystemProbe {
                 if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
                 flags,
             )
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) {
+            if (e !is SecurityException && e !is IllegalArgumentException) throw e
             runCatching {
                 val level = am.getStreamVolume(AudioManager.STREAM_MUSIC) + if (direction > 0) 1 else -1
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, level.coerceIn(0, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), flags)
