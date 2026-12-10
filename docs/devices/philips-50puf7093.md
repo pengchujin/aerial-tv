@@ -5,7 +5,7 @@
 - **能装、能用**：Aerial `standard` 版（minSdk 21）在这台电视上安装、启动、主页键接管都正常。
 - **自带「信号源」列不出来**：这台电视没有标准 TV 输入（`dumpsys tv_input` 的 `inputMap` 为空），
   信号源走的是飞利浦/腾讯「极光桌面」(`com.ktcp.launcher`) 的私有源管理，Aerial 的标准枚举取不到。
-  由 `HisiliconTpvSources`（本 PR 新增）补齐。
+  由 `HisiliconTpvSources`（PR #1965）补齐。
 
 ## 信号源切换方式（实测）
 
@@ -35,7 +35,8 @@ adb shell am broadcast -a com.tencent.changeSignal --es signal HDMI2
 
 - 已验证：上述广播在真机上切源成功（用独立的 `com.tv.inputswitch` 小应用在 Aerial 作默认桌面时实测，
   源 13→10→按主页回 13）。
-- 未验证：本仓库改动编译出的 Aerial 包在真机上的完整回归（当前环境无 JDK17，未完成构建）。
+- 已验证（PR #1965 作者，自签名测试包）：控制中心列出 HDMI 1/2/3、点 HDMI 2 切到对应口，守护不抢回，主页键回 Aerial。
+- 合入时加了一条：只在有 `/proc/hisi/msp/hdmirx` 时启用，避免同样用 `com.ktcp.launcher` 的极光盒子（Amlogic，没有 HDMI 输入）列出假的 HDMI。维护者手上没有这台，正式包没在真机上验证。
 
 ## 备注
 

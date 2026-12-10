@@ -44,8 +44,14 @@ internal object HisiliconTpvSources {
     private class Port(val signal: String, val ctrl: String, val index: Int)
     private class Rx(val connected: Boolean, val timing: String?)
 
-    /** Whether this firmware is the Philips/Tencent launcher with its source receiver. */
+    /**
+     * Whether this firmware is the Philips/Tencent launcher with its source receiver, on a TV with
+     * HiSilicon HDMI receivers. The same launcher package runs Tencent's 极光盒子 boxes (Amlogic,
+     * no HDMI in; see docs/devices/tencent-aurora-box.md): there a receiver of that name would
+     * otherwise list three HDMI ports that don't exist.
+     */
     fun supported(context: Context): Boolean = runCatching {
+        if (!File(RX_STATUS).exists()) return@runCatching false
         val info = context.packageManager.getReceiverInfo(
             ComponentName(LAUNCHER_PACKAGE, RECEIVER_CLASS), 0,
         )
