@@ -29,6 +29,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -251,7 +252,7 @@ private fun KidsPage(vm: HomeViewModel, now: LocalDateTime, takeFocus: Boolean) 
         Spacer(Modifier.height(12.dp))
         // A box or stick has neither a panel nor, with its volume fixed, a sound level of its own (#1307).
         if (showsVolume) {
-            VolumeRow(vm, first)
+            VolumeRow(vm, first, animateStatus = takeFocus)
             Spacer(Modifier.height(6.dp))
         }
         if (showsBrightness) BrightnessRow(vm, notches)
@@ -372,7 +373,7 @@ private fun MainPage(
         Spacer(Modifier.height(12.dp))
         // A box or stick has neither a panel nor, with its volume fixed, a sound level of its own (#1307).
         if (showsVolume) {
-            VolumeRow(vm, cameFrom)
+            VolumeRow(vm, cameFrom, animateStatus = poll)
             Spacer(Modifier.height(6.dp))
         }
         if (showsBrightness) BrightnessRow(vm, notches)
@@ -664,14 +665,17 @@ private fun SliderRow(
     steps: Int,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    showTrack: Boolean = true,
+    animateStatus: Boolean = true,
     onClick: () -> Unit,
 ) {
     // Each step ticks, as focus does; a step past either end bumps instead. Read through state:
     // the drag handler below is made once and outlives this composition's values.
     val atLevel by rememberUpdatedState(level)
+    val trackVisible by rememberUpdatedState(showTrack)
     val doStep by rememberUpdatedState(onStep)
     val step = { by: Int ->
-        if ((by > 0 && atLevel >= 0.999f) || (by < 0 && atLevel <= 0.001f)) Sounds.limit() else Sounds.step()
+        if (trackVisible && ((by > 0 && atLevel >= 0.999f) || (by < 0 && atLevel <= 0.001f))) Sounds.limit() else Sounds.step()
         doStep(by)
     }
     val stepCount by rememberUpdatedState(steps.coerceAtLeast(1))
@@ -710,22 +714,29 @@ private fun SliderRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlyphIcon(glyph, fg, 18.dp, level = level)
-            Canvas(Modifier.weight(1f).height(6.dp)) {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
-                drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+            if (showTrack) {
+                Canvas(Modifier.weight(1f).height(6.dp)) {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
+                    drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+                }
             }
             BasicText(
                 value,
                 style = Type.Headline.copy(color = fg, textAlign = TextAlign.End),
-                modifier = Modifier.widthIn(min = 28.dp),
+                modifier = if (showTrack) Modifier.widthIn(min = 28.dp) else Modifier
+                    .weight(1f)
+                    .basicMarquee(iterations = if (animateStatus) Int.MAX_VALUE else 0, repeatDelayMillis = 1_500, initialDelayMillis = 1_500),
+                maxLines = 1,
+                softWrap = false,
+                overflow = if (showTrack) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
         }
     }
 }
 
 @Composable
-private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
+private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester, animateStatus: Boolean) {
     val volume = vm.volume
     // A sound system over HDMI-CEC holds the volume; the TV's own level stands still, so neither
     // it nor its mute is shown, and the steps still go to the sound system (issue #1562).
@@ -734,11 +745,14 @@ private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
         glyph = if (volume.muted && !volume.external) Glyph.SpeakerMuted else Glyph.Speaker,
         level = if (volume.muted || volume.external) 0f else volume.fraction,
         value = when {
+            volume.external && volume.hdmiArc -> stringResource(R.string.cc_volume_external_arc)
             volume.external -> stringResource(R.string.cc_volume_external)
             volume.muted -> stringResource(R.string.cc_muted)
             else -> volume.level.toString()
         },
         steps = volume.max,
+        showTrack = !volume.external,
+        animateStatus = animateStatus,
         onStep = vm::adjustVolume,
         modifier = Modifier.focusProperties { up = returnTo },
         onClick = vm::toggleMute,
