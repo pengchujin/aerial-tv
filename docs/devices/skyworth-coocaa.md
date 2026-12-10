@@ -229,6 +229,9 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - **`set-home-activity app.orchard.tv/.MainActivity` 返回 Success，1 秒后固件强停、清数据并卸载了 Aerial**（`Force stopping app.orchard.tv ... clear data ... deletePackageX`）。报告人用别的包名做同样操作没被卸载，推测固件按包名有名单。所以这台**不要对 Aerial 做 set-home-activity / role**。
 - 报告人另装了第三方桌面当 HOME 再让 Aerial 守护接管，我们不推荐另装 App，这条路不进说明。
 - 2026-11-29 报告人停用锚点桌面后重测（2.16 / 2.21）：Aerial 成了 HOME，守护绑定，主页键 `Home key left to the system, Aerial being the default Home`，酷开 SLauncher 照样起 `com.ccos.cooui.movieplatform.MainActivity`，守护 0.46–0.93 秒拉回。和 8R720_A5FP（RTD2885P，安卓 13，#1836，同一个类，闪 0.2 秒）一样，是「Aerial 是默认桌面仍闪酷开桌面」那一类，`filterHomeAlways` 能挡住，按型号内置等户主定。
+- 2026-12-09 报告人后续（2.27）：守护条目消失不是固件写回首页属性引起的，而是 `com.skyworth.android.skyRMService` 回收进程、绑定掉了以后系统摘掉条目；这段时间里按主页键落在酷开。
+- **系统安装器装任何未知来源 APK 都会崩**，症状是「点了什么都没发生」：这台从 Aerial 控制中心「下载并安装」永远装不上，只能用电脑 `adb install -r` 升级（报告人用 `adb install -r -d` 升到 2.27，守护、首页属性、默认桌面都正常）。
+- 固件有按名单动态清理第三方包的机制（报告人看到一个无图标推广包被卸载后 34 秒又装回）；和 Aerial 无关，只说明 Aerial 也可能被一起清掉，守护和 `filterHomeAlways` 是仅有的自愈手段。
 - 同为酷开的 8R134_G7E（RTD2885N，安卓 11，#1729）没有这个问题：Aerial 是默认桌面、守护在跑，报的是开机不进 Aerial，等开机后的诊断。
 
 

@@ -63,3 +63,9 @@
 - 重启后固件把首选桌面改回极米（Aerial `always=false`）；Aerial 进程在、守护绑着时主页键仍回 Aerial，被杀后就停在极米桌面。
 - 切到别的 App 后 10–20 秒 Aerial 被整进程杀掉，守护条目也被从 `enabled_accessibility_services` 删掉（1.86 时还保留），重新打开 Aerial 约 5 秒内补回。
 - 亮度条松手回弹：报告人读的是 `screen_brightness`（102），没确认这台走的是光机 HAL 还是系统亮度，在问。
+
+## 2026-12-07 报告人后续（固件 v1.1.10，#1822）
+
+- **设置入口**：`android.settings.SETTINGS` 没有 Activity 处理，真实入口是 `com.android.newsettings/com.xgimi.newsettings.mock.MockActivity`。main（2026-12-10）把它加进设置候选（排在标准入口和极米其他入口之后）；没在这台上验证。
+- **报告人自己的实验，不推荐**：`pm disable-user --user 0 com.xgimi.home` 后连续三次冷启动 / 重启，HOME 一直解析到 Aerial（`isDefault=true`），极米桌面不再出现。推测固件开机把首选桌面写成极米，包被停用后写不进去，Aerial 成了唯一 HOME 候选。代价：极米桌面（影视聚合、我的应用）不可用；恢复出厂前要 `pm enable com.xgimi.home`，否则可能卡在引导。项目规则是不停用系统应用，所以不写进安装脚本和说明。
+- 冷启动约 30 秒：插电到亮屏 7 s，亮屏到「正在进行芒果TV播控认证」页 14 s，认证页到 Aerial 9 s；`reboot` 到 ADB 恢复 32–35 s。播控认证页的文字不在本机任何 APK 里，判断是服务端下发或原生层，App 去不掉。

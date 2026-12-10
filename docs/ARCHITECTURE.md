@@ -47,6 +47,7 @@ app/src/main/java/app/orchard/tv/
 │   └── Weather.kt           时钟旁的天气：Open-Meteo 实时天气，城市来自手机页或 IP 定位
 ├── system/
 │   ├── SystemState.kt       SystemProbe：网络、音量、桌面状态、设置入口、信号源（TvInputManager + 小米路由 + 机型修正；没有框架信号源时按厂商兜底，当贝 Huanglong 投影走 `com.huanglong.tvui` 的 `SourceName`，#1477；安卓 14 极米的 HDMI passthrough 没人接时走 xhplayer `sw=HDMI<n>`，#1483；控制中心打开时重读一次）
+│   ├── HisiliconTpvSources.kt  飞利浦 / 腾讯极光桌面的海思电视（50PUF7093/T3，Hi3751V620，安卓 7.0，PR #1965）：框架没有输入，用极光桌面的 `com.tencent.changeSignal` 广播（`signal`=HDMI1..3）切源，`/proc/hisi/msp/hdmirx` 读哪个口插着；只在有那个接收器和那个 proc 文件时启用（同一个桌面包也跑在没有 HDMI 输入的极光盒子上）
 │   ├── VidaaSiloSources.kt  旧海信 VIDAA 4.1（安卓 5.1，Hi3751V551）的信号源：读 `/system/etc/silo_config.xml`，用不带包名的 `SILO_SWITCH_EVENT` 广播切 HDMI 1/2、电视直播（#1386，报告人从普通 App 身份实测）
 │   ├── Brightness.kt        亮度：小米 picture_backlight（有 xiaomi_picture_backlight 时读它、两个都写，红米 27U #1752）/ 海信激光 HisenseLaserPanel / 标准 screen_brightness / TCL 走面板
 │   ├── DeviceProfile.kt     按机型的修正（数据在 assets/devices.json），这台电视自己的修正可以覆盖它
@@ -58,7 +59,7 @@ app/src/main/java/app/orchard/tv/
 │   ├── RevivalListener.kt   通知监听服务：被强杀后由系统重绑，借此复活并重开守护；10 分钟内复活 3 次以上时，看不到前台就不再抢 HOME（乐视 #63）
 │   ├── RevivalSync.kt       同步适配器（挂在 settings 上，带一个自己的账号）：系统不许通知监听的低内存 Android 9（小米 MFTP0，#72）上，强停后约 30–60 秒由同步框架拉起 Aerial 并重开守护；守护在运行时什么都不做
 │   ├── BootReceiver.kt      真正重启后的兜底
-│   └── ConfigReceiver.kt    ADB 专用配置入口（keep_adb、own_screensaver、clear_pin、kids_off、kids_used_minutes、kids_continuous_minutes、export_tiles、check_update、update_test、update_test_self、self_compile、device_profile、list_sources、open_source），要求发送方持有 WRITE_SECURE_SETTINGS；被厂商的启动管理停用时（海信 V3K_PRO，广播返回 `result=0` 却没生效），`GuardSetup.ensureEnabled` 把它和 BootReceiver 一起恢复（PR #1112）
+│   └── ConfigReceiver.kt    ADB 专用配置入口（keep_adb、hw_bitmaps（2.27 起首页的图放显存，false 关掉，#1958）、own_screensaver、clear_pin、kids_off、kids_used_minutes、kids_continuous_minutes、export_tiles、check_update、update_test、update_test_self、self_compile、device_profile、list_sources、open_source），要求发送方持有 WRITE_SECURE_SETTINGS；被厂商的启动管理停用时（海信 V3K_PRO，广播返回 `result=0` 却没生效），`GuardSetup.ensureEnabled` 把它和 BootReceiver 一起恢复（PR #1112）
 └── dream/AerialDream.kt    系统级屏保（DreamService + Compose）
 
 app/src/main/assets/aerials.json   Apple 航拍目录（114 条：地址 + 中英文地名 + 时间点说明）
