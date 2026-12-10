@@ -199,9 +199,16 @@ object SystemProbe {
             // See adjustVolume: no other way to mute there.
             runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, volumeFlags(context, fromKey = false)) }
         } else {
-            legacyMuted = !legacyMuted
-            @Suppress("DEPRECATION")
-            am.setStreamMute(AudioManager.STREAM_MUSIC, legacyMuted)
+            // Not left to throw: an exception here ended Aerial, and the app before it came to the
+            // front, which is what MiTV-ANTL0 (Android 5.1.1, issue #1857) did on OK at the volume
+            // row; adjustVolume met firmware throwing on the same calls (#15, #1955). Unconfirmed
+            // there: the reporter's log was cut off before the press.
+            val want = !legacyMuted
+            runCatching {
+                @Suppress("DEPRECATION")
+                am.setStreamMute(AudioManager.STREAM_MUSIC, want)
+                legacyMuted = want
+            }.onFailure { DiagLog.i("mute: setStreamMute($want) threw ${it.javaClass.simpleName}: ${it.message}") }
         }
     }
 
