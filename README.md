@@ -223,6 +223,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 华为 | M330 盒子 | Android 4.4 | ❌ Aerial Lite 能装，但固件每次开机把默认桌面改回华为桌面（[#850](https://github.com/pengchujin/aerial-tv/issues/850)） |
 | 华为 | Vision 智慧屏 86（KEPL-280D，HarmonyOS 4.3） | Android 10 | ⚠️ 默认桌面、守护、屏保、开机进入、主页键都正常；控制中心的设置 / 网络 / 声音打不开（华为签名权限），亮度条调不动背光，没有信号源列表（[#1830](https://github.com/pengchujin/aerial-tv/issues/1830)） |
 | 小米（峰米） | Ultraman 系列投影仪 | Android 9 | ✅（[笔记](docs/devices/xiaomi-ultraman-projector.md)） |
+| 小米（峰米） | FMProjA2 投影仪（`ironman`，跑 PatchWall） | Android 9 | ✅ guard 版直接装上；主页键约 2 秒回 Aerial，断电重启 3 秒后进 Aerial；**峰米面板保护没生效，先别用 Aerial 的亮度条**（[笔记](docs/devices/fengmi-fmproja2.md)） |
 | TCL | MT5879 国行、98T8H | Android 11 | ✅ 日常使用（[笔记](docs/devices/tcl-mt5879-cn.md)；98T8H 见 [#803](https://github.com/pengchujin/aerial-tv/issues/803)） |
 | TCL | Q9L Pro | Android 14 | ⚠️ 只能 USB 线连 adb；要在电视管家里允许 Aerial 自启；信号源 1.77 起能切（[#792](https://github.com/pengchujin/aerial-tv/issues/792)） |
 | TCL | 85T7L Pro（MT9655_4K_CN） | Android 14 | ⚠️ 只能 USB 线连 adb（无线 adb 只在 IPv6 上监听，连不上）；standard 装不上，guard 版把 `boot_app_componentname` 设成 Aerial 后重启进 Aerial，守护保持（[#1398](https://github.com/pengchujin/aerial-tv/issues/1398)） |
