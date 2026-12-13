@@ -51,7 +51,7 @@ object CecSwitch {
         if (registered) return
         registered = true
         runCatching {
-            ContextCompat.registerReceiver(context.applicationContext, receiver, IntentFilter(OTP_ACTION), ContextCompat.RECEIVER_EXPORTED)
+            Receivers.register(context.applicationContext, receiver, IntentFilter(OTP_ACTION), ContextCompat.RECEIVER_EXPORTED)
         }.onFailure { registered = false }
     }
 

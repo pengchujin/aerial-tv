@@ -1,5 +1,6 @@
 package app.orchard.tv.guard
 
+import app.orchard.tv.system.Receivers
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
@@ -73,7 +74,7 @@ object KidsWatch {
             app = context.applicationContext
             AerialSettings.init(context)
             Restricted.init(context)
-            ContextCompat.registerReceiver(app!!, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+            Receivers.register(app!!, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         poke()
     }

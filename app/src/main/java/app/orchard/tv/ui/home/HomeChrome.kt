@@ -1,5 +1,6 @@
 package app.orchard.tv.ui.home
 
+import app.orchard.tv.system.Receivers
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -156,7 +157,7 @@ fun rememberNow(): State<LocalDateTime> {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                    Receivers.register(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
                     registered = true
                     refresh()
                 }
