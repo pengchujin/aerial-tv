@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import java.security.cert.CertificateFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 31, 34])
+@Config(sdk = [23, 28, 31, 34])
 class UpdateSignerTest {
 
     private val app: Context = ApplicationProvider.getApplicationContext()
@@ -48,6 +48,28 @@ class UpdateSignerTest {
         installSelfSigners(app, certA)
         val apk = signedPackageInfo(app.packageName, certA)
         assertTrue(Updates.sameSigner(app, apk))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun acceptsMatchingLegacySignaturesWhenSigningInfoIsUnavailable() {
+        installSelfSigners(app, certA)
+        val apk = PackageInfo().apply {
+            packageName = app.packageName
+            signatures = arrayOf(certA)
+        }
+        assertTrue(Updates.sameSigner(app, apk))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun rejectsMismatchedLegacySignaturesWhenSigningInfoIsUnavailable() {
+        installSelfSigners(app, certA)
+        val apk = PackageInfo().apply {
+            packageName = app.packageName
+            signatures = arrayOf(certB)
+        }
+        assertFalse(Updates.sameSigner(app, apk))
     }
 
     companion object {
