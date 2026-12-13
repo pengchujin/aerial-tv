@@ -1329,7 +1329,7 @@ class MainActivity : ComponentActivity() {
      * coocaa.intent.category.MYAPP_DISMISS).
      */
     private fun startStockDirectly(app: AppEntry): Boolean {
-        // Coocaa firmware from Android 13 only. On every other TV a failed stock-launcher start
+        // Coocaa firmware from Android 12 only. On every other TV a failed stock-launcher start
         // used to end there; trying the component once more with MAIN alone would change what those
         // TVs do, so keep the extra attempt behind the same check bringBackIntent() uses.
         if (!hidesStandardTasks(this)) return false
@@ -1514,7 +1514,7 @@ class MainActivity : ComponentActivity() {
          * root tasks, and Aerial started as Home showed and took keys at once. Where Aerial is not the
          * system's Home the category stays off: it made the system open a second, home-type task with
          * a fresh MainActivity every time (Xiaomi MiTV-MFTR0, 1.11). Only on Coocaa firmware from
-         * Android 13 ([hidesStandardTasks]): other TVs with Aerial as their Home keep the start they had.
+         * Android 12 ([hidesStandardTasks]): other TVs with Aerial as their Home keep the start they had.
          */
         fun bringBackIntent(context: Context): Intent {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -1540,11 +1540,14 @@ class MainActivity : ComponentActivity() {
                 runCatching { context.packageManager.getPackageInfo("com.jmgo.launcher", 0) }.isSuccess
 
         /**
-         * Coocaa firmware (com.tianci.system) from Android 13, where a standard task's surface can stay
-         * hidden (see [bringBackIntent]). Seen on Skyworth 8R734_A7HP and 8R721_A5FP (titanite, PR #992).
+         * Coocaa firmware (com.tianci.system) from Android 12, where a standard task's surface can stay
+         * hidden (see [bringBackIntent]). Seen on Skyworth 8R734_A7HP and 8R721_A5FP (titanite,
+         * Android 13, PR #992), and on 85A6F Ultra 8H723_A6FU (Android 12, issue #1933): the window
+         * stayed visible=false / NOT_VISIBLE after the boot start and every Home press, and the
+         * reporter's `am start -c HOME -p app.orchard.tv -f 0x10200000` showed it and took keys at once.
          */
         internal fun hidesStandardTasks(context: Context): Boolean =
-            Build.VERSION.SDK_INT >= 33 &&
+            Build.VERSION.SDK_INT >= 31 &&
                 runCatching { context.packageManager.getPackageInfo("com.tianci.system", 0) }.isSuccess
 
         /**
