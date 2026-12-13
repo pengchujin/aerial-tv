@@ -294,14 +294,19 @@ fun VideoWallpaper(
      * one from an earlier stop, which showed through the app's opening as a flash, and came back
      * on return before this moment's caught up (Xiaomi MiTV-MFFU0, Android 14, one of the owner's
      * videos; issue #891, the reporter's log: the frame of where it was came 0.4-0.6 s after the
-     * pause, behind the app). False when no frame came within LEAVE_FRAME_MS: let go as before.
+     * pause, behind the app). False when no frame came within LEAVE_HELD_MS: let go as before.
+     * Not the 2.5 s the aerial film waits: the paused player holds its hardware decoder all that
+     * time, and an app opening with a decoder of its own met it. AirPlay mirroring started its
+     * decoder 1 s after the pause while a 1.7 s copy still held the film's, and the mirror stayed
+     * black (Xiaomi MiTV-MFFU0, MT9655, issue #1962); on MiTV4-ANSM0 (Amlogic, Android 6, no
+     * PixelCopy) the key frame was read beside the held decoder and the mirror froze (#2011).
      */
     suspend fun leaveOnPicture(p: ExoPlayer): Boolean {
         p.pause()
         val film = p.currentMediaItem?.mediaId ?: return false
         val at = p.currentPosition
         val started = android.os.SystemClock.elapsedRealtime()
-        val frame = withTimeoutOrNull(LEAVE_FRAME_MS) { frameOf(film, at, held = true) } ?: return false
+        val frame = withTimeoutOrNull(LEAVE_HELD_MS) { frameOf(film, at, held = true) } ?: return false
         Wallpapers.showLiveFrame(frame.first)
         cover.snapTo(0f)
         release()
@@ -502,3 +507,6 @@ private const val CATCH_UP_WAIT_MS = 1_500L
 
 /** The picture's spot is near enough where the film was let go: no catching up. */
 private const val SAME_SPOT_MS = 1_500L
+
+/** How long a video wallpaper holds its decoder for its frame on the way into an app. */
+private const val LEAVE_HELD_MS = 700L
