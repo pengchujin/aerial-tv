@@ -38,7 +38,7 @@ fun ConnectivityManager.currentNetwork(): Network? {
 data class NetworkStatus(val kind: NetKind = NetKind.Offline, val name: String? = null, val level: Float = 1f, val vpn: Boolean = false)
 
 /** [external]: the steps go to a sound system over HDMI-CEC and [level] says nothing (issue #1562). */
-data class VolumeStatus(val level: Int = 0, val max: Int = 100, val muted: Boolean = false, val external: Boolean = false) {
+data class VolumeStatus(val level: Int = 0, val max: Int = 100, val muted: Boolean = false, val external: Boolean = false, val hdmiArc: Boolean = false) {
     val fraction: Float get() = if (max == 0) 0f else level / max.toFloat()
 }
 
@@ -116,11 +116,13 @@ object SystemProbe {
 
     fun volume(context: Context): VolumeStatus {
         val am = context.getSystemService<AudioManager>() ?: return VolumeStatus()
+        val hdmiArc = HisenseArcVolume.active(context)
         return VolumeStatus(
             level = am.getStreamVolume(AudioManager.STREAM_MUSIC),
             max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
             muted = if (Build.VERSION.SDK_INT >= 23) am.isStreamMute(AudioManager.STREAM_MUSIC) else legacyMuted,
-            external = externalVolume,
+            external = hdmiArc ?: externalVolume,
+            hdmiArc = hdmiArc == true,
         )
     }
 
