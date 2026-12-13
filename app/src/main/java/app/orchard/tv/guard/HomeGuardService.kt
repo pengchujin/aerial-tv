@@ -404,10 +404,26 @@ class HomeGuardService : AccessibilityService() {
         // counts as the cover. Sony BRAVIA VH2 (Android 12): an HDMI-CEC wake opened com.sony.dtv.tvx
         // 1.5 s after Home showed, and the guard pulled Aerial over the HDMI input.
         val front = frontByUsage()
+        // Usage stats that can be read but name nothing yet: the cover may be an app still starting,
+        // which they note only once it resumes. Sony BRAVIA VH21 (Android 12, issue #1960, 2.28's
+        // log): com.sony.dtv.tvx took 2.8 s from its start to onResume after a CEC wake, the guard
+        // looked 0.5 s in, and pulled Aerial over the HDMI input. Look once more after it could have.
+        if (front == null && usageStatsAllowed(this) && !coverRecheckPosted) {
+            coverRecheckPosted = true
+            DiagLog.i("guard: Home covered at once, usage stats name nothing yet; looking again in $COVER_RECHECK_MS ms")
+            handler.postDelayed({
+                takeOverIfStockHomeInFront("Home covered at once, looked at again", woke = false, coveredSilently = true)
+                coverRecheckPosted = false
+            }, COVER_RECHECK_MS)
+            return false
+        }
         if (!coveredUnseen(aerialResumedAt, aerialPausedAt, broughtBackAt, front, stockHomes.keys)) return false
         Log.i(TAG, "Aerial's Home was covered ${aerialPausedAt - aerialResumedAt} ms after it showed, with no window change")
         return true
     }
+
+    /** A second look of aerialCoveredUnseen is waiting; it decides on what it finds then. */
+    private var coverRecheckPosted = false
 
     private fun scheduleBootRechecks() {
         handler.removeCallbacks(bootRecheck)
@@ -2770,6 +2786,7 @@ class HomeGuardService : AccessibilityService() {
         private const val WAKE_CHOOSER_MS = 60_000L
         private val BOOT_RECHECKS_MS = listOf(30_000L, 45_000L)
         private const val COVERED_UNSEEN_MS = 3_000L
+        private const val COVER_RECHECK_MS = 3_500L
         private const val DEAF_AFTER_MS = 20_000L
         /** How long Home with no front seen yet waits for a window change; see homeKey. */
         private const val UNKNOWN_FRONT_HOME_MS = 400L
