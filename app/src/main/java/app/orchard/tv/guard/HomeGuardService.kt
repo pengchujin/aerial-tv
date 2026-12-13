@@ -736,6 +736,11 @@ class HomeGuardService : AccessibilityService() {
             if (!GuardSetup.isUserUnlocked(this@HomeGuardService)) return
             // The guard's own press for the stock launcher's tile, not the viewer's.
             if (SystemClock.uptimeMillis() - ownHomeAt < OWN_HOME_MS) return
+            // Over Aerial's own screensaver, Home ends it, as other keys do. Hisense E8N Ultra
+            // (VIDAA_TV, MT9653, Android 11, issue #2016): Home did nothing over AerialDream while
+            // OK and Back woke it; the firmware does not wake the dream for Home. Not tried there:
+            // whether this broadcast comes over the dream is the reporter's to confirm.
+            AerialDream.endForHome()
             // On disk as well: in the boot window, answering Home here can end with accessibility
             // restarted (frontAfterHome), and the guard that starts then has to know of it too.
             if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && GuardSetup.isUserUnlocked(this@HomeGuardService)) {
