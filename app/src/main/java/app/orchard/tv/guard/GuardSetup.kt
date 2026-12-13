@@ -483,6 +483,7 @@ object GuardSetup {
         if (adbDancing) return // the toggle below writes a 0 on purpose; nothing may undo it
         if (!isUserUnlocked(context) || !keepAdb(context)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
+        if (usbOtgFollowsAdb) return
         val resolver = context.contentResolver
         if (Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) == 0) {
             runCatching {
@@ -533,6 +534,19 @@ object GuardSetup {
                 }
             }
         }.apply { isDaemon = true }.start()
+    }
+
+    /**
+     * MStar boards whose init copies an ADB on/off file into the next boot's USB OTG mode: with
+     * sys.usb.config "adb" the port boots as a USB device, and the Wi-Fi module on that USB bus is
+     * gone (JmGO m7642_JmGO_H7A0, Android 9, MT7663 Wi-Fi, issue #1967: wlan0 missing after the
+     * install, back once the reporter set the USB functions to mtp so the next boot was host).
+     * Keep ADB is left alone there: writing adb_enabled is what can turn the config to "adb".
+     */
+    private val usbOtgFollowsAdb: Boolean by lazy {
+        runCatching { java.io.File("/vendor/etc/adb_enable_on.ini").exists() }
+            .getOrDefault(false)
+            .also { if (it) DiagLog.i("guard: USB OTG mode follows ADB on this board; keep_adb writes nothing") }
     }
 
     /** adbd answering on the TV itself; a refusal means it is not in TCP mode. */
