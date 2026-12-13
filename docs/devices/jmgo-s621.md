@@ -24,6 +24,12 @@ wzpan 的 `skyworth-home-task` 分支在「Aerial 是系统默认桌面」时改
 
 main（2026-12-08，未发版）：`MainActivity.jmgoHidesStandardTasks` —— 安卓 13 及以上、装有 `com.jmgo.launcher` 时，`bringBackIntent` 一律用 HOME intent（只设包名），不要求 Aerial 是系统桌面（JmgoWmHook 每次把坚果桌面设回首选）。开机、守护拉回、复活都走它；从坚果桌面点 Aerial 图标建出 standard 任务时，`reopenAsHome` 以 HOME 方式重开并关掉那个任务。报告人的补丁按型号和固件号写死，没合。没在坚果真机上验证。
 
+唤醒（#1924，2026-12-13 关）：重启 3/3 回到 Aerial；唤醒后 `com.jmgo.hippo`（报告人日志 pid 1528）把 Aerial 强制停止，固件没有白名单入口，按固件限制处理，唤醒后按主页键回来。
+
+## 坚果 MStar m7642（#1967，报告人报告，没真机）
+
+USB 口是 OTG，开机时按 `/vendor/etc/adb_enable_on.ini`（adb 配置）决定 host / device 模式；安装脚本的 keep_adb 写 `adb_enabled` 后，下次开机 USB 可能进 device 模式，接在内部 USB 上的 Wi-Fi 模块消失。main（966753d，未发版）：`GuardSetup.usbOtgFollowsAdb`（有这个 ini 文件）时 keep_adb 什么都不写。
+
 ## 用户的变通办法（不在 Aerial 里）
 
 报告人自己写了一个辅助应用：开机、通知监听被重新绑定（关机再开机后唯一可靠的入口）、亮屏时，检查守护有没有绑定（没绑就用 hippo 广播关开一次），前台是坚果桌面或 Aerial 时以 HOME 方式启动 Aerial。实测 adb 重启、遥控器关机再开机、断电上电都直接进 Aerial。依赖坚果未公开的广播，固件升级后可能变。

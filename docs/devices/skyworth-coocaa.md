@@ -291,3 +291,13 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 ## 手机上的 ADB 工具在创维上授不了权（#1896，8H42）
 
 报告人实测：手机 App 连电视 ADB 在创维上拿不到 user 0 的授权，开不了无障碍，还要用电脑 `adb`。创维装 Aerial 请用电脑跑安装命令。
+
+## 85A6F Ultra / AC11H（安卓 12）：SkyRMService 名单和 NOT_VISIBLE（#1933 报告人实测 2026-12-12，#1992）
+
+- 固件的「开机自启 / 后台保留」名单在 `skyresource` 服务（`android.skyworth.skymonitor.ISkyResourceManager`）。两条命令都返回 0 并生效（重装 Aerial 后要重设）：
+  ```
+  adb shell service call skyresource 5 s16 app.orchard.tv i32 0 i32 1   # 开机自启
+  adb shell service call skyresource 5 s16 app.orchard.tv i32 1 i32 2   # 后台保留
+  ```
+  设完打开影视仓，Aerial 不再 6 秒内被 `am_kill`。没写进安装脚本，只在 issue 里给用户。
+- 普通方式启动的 Aerial 窗口 `visible=false`，HOME intent（`-c HOME -p app.orchard.tv -f 0x10200000`）启动正常，和 titanite 安卓 13 一样。main（2026-12-13，未发版）：`MainActivity.hidesStandardTasks` 对 `com.tianci.system` 从安卓 13 扩到安卓 12（0aa6bad）。没在创维真机上验证。

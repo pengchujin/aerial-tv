@@ -50,6 +50,7 @@ app/src/main/java/app/orchard/tv/
 │   ├── HisiliconTpvSources.kt  飞利浦 / 腾讯极光桌面的海思电视（50PUF7093/T3，Hi3751V620，安卓 7.0，PR #1965）：框架没有输入，用极光桌面的 `com.tencent.changeSignal` 广播（`signal`=HDMI1..3）切源，`/proc/hisi/msp/hdmirx` 读哪个口插着；只在有那个接收器和那个 proc 文件时启用（同一个桌面包也跑在没有 HDMI 输入的极光盒子上）
 │   ├── VidaaSiloSources.kt  旧海信 VIDAA 4.1（安卓 5.1，Hi3751V551）的信号源：读 `/system/etc/silo_config.xml`，用不带包名的 `SILO_SWITCH_EVENT` 广播切 HDMI 1/2、电视直播（#1386，报告人从普通 App 身份实测）
 │   ├── Brightness.kt        亮度：小米 picture_backlight（有 xiaomi_picture_backlight 时读它、两个都写，红米 27U #1752）/ 海信激光 HisenseLaserPanel / 标准 screen_brightness / TCL 走面板
+│   ├── Receivers.kt         动态广播注册都走 `Receivers.register`（包一层 ContextCompat.registerReceiver）：安卓 13 以下抛 SecurityException 时改用不带 AndroidX 内部权限的 `registerReceiver` 并记 DiagLog（移动 Hi3798MV320 盒子重启后丢 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，#1999）
 │   ├── DeviceProfile.kt     按机型的修正（数据在 assets/devices.json），这台电视自己的修正可以覆盖它
 │   └── Diagnostics.kt       给 GitHub issue 用的诊断报告（手机页「反馈问题」、`dumpsys activity …MainActivity report`、tools/report.sh）
 ├── guard/

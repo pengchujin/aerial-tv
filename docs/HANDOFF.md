@@ -2,6 +2,16 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-13 巡检，main 上，未发版、未推送）
+
+- 全量巡检：362 issue / 72 PR，最后是用户的 98 个逐个看过，归类在 `local/triage/2026-12-13-full.md`，回复 `replies-2026-12-13.py`（66 条已发，`posted-2026-12-13.txt`）。关了 18 个：#1938 用户确认；#1972 #2012 #2004 重复；#1974（三星 Waydroid）#1982（乐视 4.3 Lite）#1996（`com.tcl.tv` 被删）#1924（坚果唤醒被 hippo 强停）按限制关；#1984 别人的 Lite 分支；#1991 进 README 后关；8 个十天没回音（#1874 留着）。#1973 #1983 #1993 #2002 #2008 #2018 加 enhancement。发前复查没有新 issue / 新回复。
+- **合入 PR**：#1976（安卓 9 的 `getPackageArchiveInfo` 只在 `GET_SIGNATURES` 时收集证书，2.27 起在线更新一律「签名不同」，#1977）、#1971（海信 ARC 音量显示，作者按上轮要求改完）。**两个 PR 的合入回复等推送 main 时再发**（脚本里 `HELD_PR`）。
+- **自己的改动**（每个一个提交）：#1857 安卓 5 `setStreamMute` 抛 SecurityException 时调到 0、记住原音量（0389d81）；#2003 屏保只在 TLS 失败时改 http、http 遇到坏状态码切回 https（28e49de，`TlsFailureTest`）；#1962 #2011 视频壁纸进 App 取帧最多占解码器 0.7 s（caac231）；#1960 用量统计能读但为空时 3.5 s 后再看（cba2ca5）；#1933 酷开安卓 12 也用 HOME intent 拉回（0aa6bad）；#1967 有 `/vendor/etc/adb_enable_on.ini` 时 keep_adb 不写（966753d）；#1975 视频预留空间 min(1 GB, 分区 1/8)、至少 256 MB（162d7b8，`KeepFreeTest`，Lite 共用）；#1990 天气 IPv4 取两次、ipinfo 按 IPv4 查（b43bbfa，Lite 同步）；#2004/#2005 锤子设置优先于康佳设置服务（c975ffe）；#1999 `system/Receivers.kt` 兜住注册广播的 SecurityException（1c8201a）；#1949 唤醒停在小米无信号页、所有直通输入都没连接，5 s 后再看仍是就拉回（ddc6ca5）；#2016 homekey 广播结束 AerialDream（4ffecdb）；#2010 解锁后 FallbackHome 在前台算原桌面（e59b6ee）；README 长虹 75T50H（f352161）。
+- **验证**：standard / guard / Lite release 编译通过，standard 单测 362 个全过，Lite lint 通过（签名到发版时再查）。小米 MFTR0：main 的 2.28（186）install-multiple + .dm（speed-profile / install-dm），selftest 守护、从设置按主页键 0.6 s 回 Aerial、8 个信号源。安卓 9 模拟器（aerial28）：#1977 在 2.27 上复现 `not installing: NotOfficial`，装新代码（临时把 versionName 改成 2.27 编译，**没提交**，已改回）后「下载并安装」提交了安装会话、出现系统确认页（取消了）。模拟器上清了锁屏 PIN、关了锁屏（只是测试机）。**TCL 这轮没装测试包**，发版时照常回归；`app/build/outputs` 里现在是 versionName 2.27 的测试包，发版前要重新编译。
+- **没真机验证的**：除 #1977（模拟器）外全部（#1857 #2003 #1962 #2011 #1960 #1933 #1967 #1975 #1990 #2005 #1999 #1949 #2016 #2010、PR #1971）。#1949 的唤醒路径在 MFTR0 上没试（要遥控器待机）。#2016 不确定海信 E8N 发不发 homekey 广播。
+- **注意**：安卓 9 上已经是 2.27 / 2.28 的电视，下次在线更新仍由旧代码检查，会再提示一次「签名不同」，要用安装命令或 U 盘覆盖一次（已在 #1977 说明），发版说明里也要写。
+- **下次发版 versionCode ≥ 187，Lite ≥ 52**（Lite 改了 Weather、ScreensaverVideos）。
+
 ## 现状（2026-12-10 发版）
 
 - **2.28（versionCode 186）+ Aerial Lite 1.49（51），2026-12-10 发布**（[v2.28](https://github.com/pengchujin/aerial-tv/releases/tag/v2.28)）：下面一节的全部改动。三个包签名 e089…。小米 MFTR0：install-multiple + 31.dm（speed-profile / install-dm），selftest 守护、从设置 0.2 s 回 Aerial、8 个信号源。TCL MT5879：`install.sh guard`（adb 装被拒后走多屏互动），截图确认焦点在「同意」后确定，compile speed，两个 walleve 服务保留，selftest 守护、从浏览器 0.4 s 回 Aerial、7 个信号源。两台 `logcat -b crash` 没有 Aerial。官网已部署，version.txt 是 v2.28，三个 APK 从官网整包下载回来，字节数和 MD5 都和 Release 一致（这里到官网很慢、常中途断，要重试）。已给 #1955 #1960 #1857 #1822 #1938 #1958 和 PR #1969 #1968 #1970 #1965 贴 Release 链接。**下次发版 versionCode ≥ 187，Lite ≥ 52。**
