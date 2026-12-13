@@ -430,6 +430,10 @@ internal val SaverClockSide = 56.dp
  */
 private var aerialsOverHttp by mutableStateOf(false)
 
+/** Whether [error] comes from TLS: a handshake or a certificate the TV would not accept. */
+internal fun tlsFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { it is javax.net.ssl.SSLException || it is java.security.cert.CertificateException }
+
 /**
  * The quality a decoder gave up on, for the rest of the process: the screensaver then starts one
  * step lower. A TV can list a decoder it cannot drive at that size or profile.
@@ -565,8 +569,18 @@ private fun AerialSaver(
                     attempt++
                     return
                 }
-                if (!aerialsOverHttp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                // HTTP only for a failure of HTTPS itself (a TV with an old clock or root store).
+                // Any other error once had the whole process switch for good, and Apple now
+                // answers HTTP with a redirect to HTTPS that the player does not follow across
+                // schemes: every film after that failed with 302 and the screensaver was left on
+                // a still (Sony KD-65X8588G, Android 10, issue #2003). Back to HTTPS on that.
+                if (!aerialsOverHttp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && tlsFailure(error)) {
                     aerialsOverHttp = true
+                    DiagLog.i("aerials over HTTP after ${error.errorCodeName}")
+                    load(player.currentMediaItemIndex)
+                } else if (aerialsOverHttp && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    aerialsOverHttp = false
+                    DiagLog.i("aerials back over HTTPS after ${error.errorCodeName}")
                     load(player.currentMediaItemIndex)
                 } else {
                     failures++
