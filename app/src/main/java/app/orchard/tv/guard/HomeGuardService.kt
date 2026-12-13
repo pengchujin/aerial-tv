@@ -1533,7 +1533,13 @@ class HomeGuardService : AccessibilityService() {
             return
         }
         if (noSignal) DiagLog.i("guard: $reason; still no input connected on Xiaomi's input page; bringing Aerial back")
-        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) || noSignal ||
+        // Android's FallbackHome in front after the user is unlocked: it waits for a Home that never
+        // comes where the firmware lists none other (Mijia projector 2 Pro FMProjA2, Fengmi,
+        // Android 9, issue #2010: homes={}, Aerial refused as Home, FallbackHome logging "no home"
+        // every 0.5 s for minutes after a cold boot). It is no app of the viewer's.
+        val fallbackInFront = last != null && isFallbackHomeScreen(last.first, last.second)
+        if (fallbackInFront) DiagLog.i("guard: $reason with Android's FallbackHome in front; bringing Aerial back")
+        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) || noSignal || fallbackInFront ||
             isHomeChooser(last.first, last.second) ||
             firmwarePushedAtBoot(last.first) ||
             (coveredSilently && aerialCoveredUnseen(last))
