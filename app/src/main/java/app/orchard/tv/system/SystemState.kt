@@ -285,8 +285,23 @@ object SystemProbe {
         ChanghongSettings.intent(context)
             ?: fengOsSettingsIntent(context)
             ?: xgimiSettingsIntent(context, "Settings://com.xgimi.misckey.main/mainPage")
+            ?: smartisanSettingsIntent(context)
             ?: konkaSettingsIntent(context)
             ?: settingsActivityIntent(context)
+
+    /**
+     * Konka 9652 (kkm7642, Android 9) runs Smartisan TNT (ME柚OS): Konka's settings service is
+     * there but started, it shows nothing, and Control Center's Settings did nothing; the system's
+     * settings page answers ACTION_SETTINGS with Smartisan's own activity and opens (issue #2004,
+     * the reporter's adb on the TV). Known by that activity.
+     */
+    private fun smartisanSettingsIntent(context: Context): Intent? =
+        Intent(Settings.ACTION_SETTINGS).takeIf { i ->
+            runCatching {
+                context.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name
+                    ?.startsWith("com.smartisan.settings.") == true
+            }.getOrDefault(false)
+        }
 
     /**
      * Konka's full settings menu (picture, sound and the rest) is a panel its settings app shows as
