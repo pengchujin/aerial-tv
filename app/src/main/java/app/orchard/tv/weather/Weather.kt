@@ -256,8 +256,11 @@ object Weather {
     private fun locate(): Guess? {
         // Over IPv6 the databases place China Mobile's prefixes in another city of the province
         // (a Foshan line came out as Jiangmen), so the IPv4 address is asked for and looked up.
-        val v4 = runCatching { get("https://ipv4.icanhazip.com").trim() }.getOrNull()
+        // Asked twice: where it fails, both lookups go by the connection, which on an IPv6-first
+        // network is the IPv6 one (a Changde, Hunan line came out as Beijing, issue #1990).
+        fun ipv4() = runCatching { get("https://ipv4.icanhazip.com").trim() }.getOrNull()
             ?.takeIf { Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(it) }
+        val v4 = ipv4() ?: run { Thread.sleep(1_500); ipv4() }
         runCatching {
             val ip = JSONObject(get(if (v4 != null) "https://ipwho.is/$v4" else "https://ipwho.is/"))
             if (ip.optBoolean("success", true)) {
@@ -271,7 +274,7 @@ object Weather {
         }.onFailure { Log.w(TAG, "ipwho.is", it) }
         runCatching {
             // ipinfo.io: no key, and its "loc" is "lat,lon".
-            val ip = JSONObject(get("https://ipinfo.io/json"))
+            val ip = JSONObject(get(if (v4 != null) "https://ipinfo.io/$v4/json" else "https://ipinfo.io/json"))
             val loc = ip.getString("loc").split(',')
             return Guess(
                 loc[0].toFloat(),

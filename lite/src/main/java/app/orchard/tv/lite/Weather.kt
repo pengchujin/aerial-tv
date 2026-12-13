@@ -165,8 +165,11 @@ object Weather {
      * put a China Mobile line in Guangdong in Zhejiang, and over IPv6 the city was another one).
      */
     private fun locate(): Guess? {
-        val v4 = runCatching { get("https://ipv4.icanhazip.com").trim() }.getOrNull()
+        // Asked twice, and ipinfo.io by it too, as in the full app (issue #1990: by the IPv6
+        // connection a Changde, Hunan line came out as Beijing).
+        fun ipv4() = runCatching { get("https://ipv4.icanhazip.com").trim() }.getOrNull()
             ?.takeIf { Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(it) }
+        val v4 = ipv4() ?: run { Thread.sleep(1_500); ipv4() }
         runCatching {
             val ip = JSONObject(get(if (v4 != null) "https://ipwho.is/$v4" else "https://ipwho.is/"))
             if (ip.optBoolean("success", true)) {
@@ -175,7 +178,7 @@ object Weather {
             }
         }.onFailure { Log.w(TAG, "ipwho.is", it) }
         runCatching {
-            val ip = JSONObject(get("https://ipinfo.io/json"))
+            val ip = JSONObject(get(if (v4 != null) "https://ipinfo.io/$v4/json" else "https://ipinfo.io/json"))
             val loc = ip.getString("loc").split(',')
             return Guess(loc[0].toFloat(), loc[1].toFloat(), ip.optString("city").ifBlank { null }, ip.optString("country") == "CN")
         }.onFailure { Log.w(TAG, "ipinfo.io", it) }
