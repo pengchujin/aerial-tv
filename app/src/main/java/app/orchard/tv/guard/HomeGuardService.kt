@@ -423,6 +423,36 @@ class HomeGuardService : AccessibilityService() {
         return true
     }
 
+    /** Set for the second look at Xiaomi's no-signal page (takeOverIfStockHomeInFront). */
+    private var noSignalConfirmed = false
+
+    private val noSignalRecheck = Runnable {
+        noSignalConfirmed = true
+        try {
+            takeOverIfStockHomeInFront("woke on Xiaomi's input page, looked at again", woke = true)
+        } finally {
+            noSignalConfirmed = false
+        }
+    }
+
+    /**
+     * Xiaomi's input player in front ([window]) while the TV lists its inputs' states and none of
+     * them is connected. Redmi G Pro 32U 2026 (MediaTek, issue #1949, the reporter's dumpsys
+     * tv_input): HDMI 1 was 0 (connected) with the computer's picture on it and 1 (standby) on the
+     * no-signal countdown after the computer was off, which stayed in front after a wake. Any
+     * passthrough input counts, not only HDMI (the reporter also uses USB-C). Only where the TV
+     * lists passthrough inputs at all: Amlogic Xiaomi TVs list only their tuners (MiTV-ANTL0).
+     */
+    private fun noSignalOnXiaomiInput(window: Pair<String, String>): Boolean {
+        if (window.first != "com.xiaomi.mitv.tvplayer" || !window.second.endsWith(".ExternalSourceActivity")) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false
+        val tim = getSystemService(Context.TV_INPUT_SERVICE) as? android.media.tv.TvInputManager ?: return false
+        return runCatching {
+            val inputs = tim.tvInputList.filter { it.isPassthroughInput && it.type != android.media.tv.TvInputInfo.TYPE_TUNER }
+            inputs.isNotEmpty() && inputs.none { tim.getInputState(it.id) == android.media.tv.TvInputManager.INPUT_STATE_CONNECTED }
+        }.getOrDefault(false)
+    }
+
     /** A second look of aerialCoveredUnseen is waiting; it decides on what it finds then. */
     private var coverRecheckPosted = false
 
@@ -1486,7 +1516,19 @@ class HomeGuardService : AccessibilityService() {
             // once-per-boot key rebind there would not happen (seen on this TV's boot).
             GuardSetup.rebindForJmgoKeys(this)
         }
-        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) ||
+        // Woken onto Xiaomi's input page with nothing on any input: its no-signal countdown, not a
+        // device to watch. Looked at twice, NO_SIGNAL_RECHECK_MS apart, as a device woken with the
+        // TV can take seconds to send a picture (see noSignalOnXiaomiInput).
+        // Not where the viewer chose an input to start on: that page is theirs, signal or not.
+        val noSignal = woke && last != null && !hasBootSource() && noSignalOnXiaomiInput(last)
+        if (noSignal && !noSignalConfirmed) {
+            DiagLog.i("guard: $reason on Xiaomi's input page with no input connected; looking again in $NO_SIGNAL_RECHECK_MS ms")
+            handler.removeCallbacks(noSignalRecheck)
+            handler.postDelayed(noSignalRecheck, NO_SIGNAL_RECHECK_MS)
+            return
+        }
+        if (noSignal) DiagLog.i("guard: $reason; still no input connected on Xiaomi's input page; bringing Aerial back")
+        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) || noSignal ||
             isHomeChooser(last.first, last.second) ||
             firmwarePushedAtBoot(last.first) ||
             (coveredSilently && aerialCoveredUnseen(last))
@@ -2788,6 +2830,7 @@ class HomeGuardService : AccessibilityService() {
         private val BOOT_RECHECKS_MS = listOf(30_000L, 45_000L)
         private const val COVERED_UNSEEN_MS = 3_000L
         private const val COVER_RECHECK_MS = 3_500L
+        private const val NO_SIGNAL_RECHECK_MS = 5_000L
         private const val DEAF_AFTER_MS = 20_000L
         /** How long Home with no front seen yet waits for a window change; see homeKey. */
         private const val UNKNOWN_FRONT_HOME_MS = 400L
