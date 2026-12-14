@@ -89,6 +89,7 @@ val copySources by tasks.registering(Copy::class) {
     from(rootProject.file("app/src/main/java/app/orchard/tv/apps/AppNames.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/apps/CustomIcons.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/wallpaper/ScreensaverVideos.kt"))
+    from(rootProject.file("app/src/main/java/app/orchard/tv/wallpaper/DailyIndex.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/MitvPanel.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/JamdeoBinder.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/VidaaBacklight.kt"))
