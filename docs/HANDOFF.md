@@ -2,7 +2,17 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-15 巡检，未发版）
+## 现状（2026-12-15 发版）
+
+- **2.30（versionCode 189）+ Aerial Lite 1.51（53），2026-12-15 发布**（[v2.30](https://github.com/pengchujin/aerial-tv/releases/tag/v2.30)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard 单测 376 个全过。
+  - 小米 MFTR0（户主重新打开了 ADB，5555 能连）：install-multiple + 31.dm（speed-profile / install-dm），selftest 守护、从设置 0.4 s 回 Aerial、8 个信号源。`PREVIEW_SCREENSAVER` 录屏逐帧看：首页进屏保接同一段影片，没有黑帧，返回键回首页。ConfigReceiver 回复 `keep_adb=true`，没有「not applied」：这台有 `adb_enable_on.ini` 也有 `com.xiaomi.mitv.settings`，keep_adb 的小米例外在真机上生效了（待机后 ADB 能不能保住，没专门测）。
+  - TCL MT5879：`tcast-push.py` 推 guard 包，截图看过焦点在「同意」才确定；compile speed；两个 walleve 服务还在；selftest 守护、从浏览器 0.3 s 回 Aerial、7 个信号源。屏保进出截图正常。
+  - 两台 `logcat -b crash` 里都没有 Aerial。
+  - 官网已部署：两个域名 version.txt 是 v2.30，notes.json 第一条是 2.30；三个 APK 从官网下载回来，MD5 和 Release 一致。
+  - #1995 #2011 #2033 #2021 #1822 #2023 #2028 #1956 和 PR #2025 #2024 贴了发布链接（`local/triage/release-2.30-posts.py`），issue 留着等确认。
+  - 两台现在装的都是正式包 2.30（189）。**下次发版 versionCode ≥ 190，Lite ≥ 54。**
+
+## 现状（2026-12-15 巡检，已随 2.30 发布）
 
 - 全量巡检：issue 和 PR 逐个看过，最后是用户发言的那些都处理了，归类在 `local/triage/2026-12-15-full.md`，回复 `replies-2026-12-15.py`（42 条已发，`posted-2026-12-15.txt`）。关了 17 个（#1962 #1857 #1999 #2003 #1933 #1967 #2035 #2037 #2039 #2019 #1950 #1890 #1803 #1785 #1889 #1530 #1720）；#2022 #2036 #2027 #2031 加 enhancement；#1980 #2030 #2032 #2034 #2038 #2029 #1901 #1997 #1948 #1978 #1731 在等用户补信息。收尾时又拉了一遍（`raw-2026-12-15b`），没有新 issue，也没有新回复。
 - **合入 PR**：#2025（手机同时上传几个屏保视频时，每个上传各自预留空间和名额）、#2024（每日照片按日期选中后保持不变，直到选了别的；Lite 同步）。
