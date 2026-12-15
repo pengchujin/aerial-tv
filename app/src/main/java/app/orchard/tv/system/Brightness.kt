@@ -160,6 +160,10 @@ object Brightness {
             // A Xiaomi TV where neither place works: open the TV's own backlight slider rather than
             // show one that changes nothing (issue #346).
             isXiaomi(context) -> null
+            // Where the profile says screen_brightness moves nothing, the middleware's own backlight
+            // if it answers (Konka 9652 #2033, Coocaa 5S09_A3 #2021; see VendorBacklight).
+            DeviceProfile.current(context).ignoresScreenBrightness && VendorBacklight.level() != null ->
+                VendorBacklight.level()?.let { it / 100f }
             // TCL, Sony, Hisense VIDAA, LeTV and Skyworth/Coocaa drive the backlight through
             // their own TV services and ignore the system setting; Control Center opens their
             // picture panels. Before Android 6.0 WRITE_SETTINGS is granted at install.
@@ -246,6 +250,12 @@ object Brightness {
             val value = if (next == 10) 100 else (next - 1) * 11
             JmgoDlp.setLevel(context, value)
             return value / 100f
+        }
+        if (DeviceProfile.current(context).ignoresScreenBrightness && !isXiaomi(context) && !isTcl(context)) {
+            VendorBacklight.level()?.let { current ->
+                VendorBacklight.setLevel(stepPercent(current, direction))
+                return VendorBacklight.level()?.let { it / 100f }
+            }
         }
         val current = level(context, probeSkyworth = false) ?: return null
         val percent = Math.round(current * 100)

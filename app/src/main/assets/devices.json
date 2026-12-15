@@ -74,7 +74,7 @@
     },
     {
       "models": ["5S09_A3", "6S58_K6S"],
-      "note": "Coocaa (Tianci, MStar maserati, Android 6): screen_brightness moves mActualBacklight but not the panel; the backlight is in com.tianci.setting's picture page (#895, the owner watched the TV; 6S58_K6S, Android 6, the same, slider 5 -> 95 changed nothing).",
+      "note": "Coocaa (Tianci, MStar maserati, Android 6): screen_brightness moves mActualBacklight but not the panel; the backlight is in com.tianci.setting's picture page (#895, the owner watched the TV; 6S58_K6S, Android 6, the same, slider 5 -> 95 changed nothing). The MStar tvapi PictureManager moves it from a plain app (#2021): VendorBacklight.",
       "ignoresScreenBrightness": true
     },
     {
@@ -90,6 +90,11 @@
     {
       "models": ["VIMGO"],
       "note": "VIMGO C1 Pro, a JMGO projector (mt5862, Android 9): screen_brightness is written and the picture stays; the only backlight node is an on/off switch (max_brightness 1), the light engine is in JMGO's middleware (#1887, the reporter's adb test with 0, 8, 60 and 255).",
+      "ignoresScreenBrightness": true
+    },
+    {
+      "models": ["Konka Android TV 9652"],
+      "note": "Konka 9652 (kkm7642, ME柚OS / Smartisan TNT, Android 9): the backlight moves only through HiMW's Picture.setBacklight; writing screen_brightness and four other keys left the panel at 100 (#2033, the reporter's logcat). VendorBacklight drives it there.",
       "ignoresScreenBrightness": true
     },
     {
