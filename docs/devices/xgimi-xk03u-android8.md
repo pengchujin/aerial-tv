@@ -62,7 +62,7 @@
 - 返回键：极米桌面的任务一直在栈底，从任意 App 退到底就露出它，和默认桌面是谁无关。
 - 重启后固件把首选桌面改回极米（Aerial `always=false`）；Aerial 进程在、守护绑着时主页键仍回 Aerial，被杀后就停在极米桌面。
 - 切到别的 App 后 10–20 秒 Aerial 被整进程杀掉，守护条目也被从 `enabled_accessibility_services` 删掉（1.86 时还保留），重新打开 Aerial 约 5 秒内补回。
-- 亮度条松手回弹：报告人读的是 `screen_brightness`（102），没确认这台走的是光机 HAL 还是系统亮度，在问。
+- 亮度不可调（#1822，报告人 2026-12-13 实测）：系统设置里只有「视频 → 自定义 → 亮度」，是播放视频时的图像参数；拖 Aerial 亮度条画面不变，`mstar.hardware.light` 的 CPU 时间不变，`/sys/class/backlight` 是空的。main 上按「有 `com.xgimi.clients.GimiConfigManager`、没有 DLP 光机 HAL」不再显示亮度条（`Brightness.xgimiWithoutLightEngine`），H3 同平台也会一样。
 
 ## 2026-12-07 报告人后续（固件 v1.1.10，#1822）
 
