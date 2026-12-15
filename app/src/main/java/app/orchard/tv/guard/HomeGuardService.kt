@@ -1390,7 +1390,14 @@ class HomeGuardService : AccessibilityService() {
      * Only an open this recent, which nothing but a wake or a boot makes.
      */
     private fun bootTargetCovered(): Boolean {
-        if (!hasBootSource() || SystemClock.uptimeMillis() - homePressedAt < HOME_LEFT_MS || BootOpen.homeKeyWithin(this, HOME_LEFT_MS)) return false
+        if (!hasBootSource()) return false
+        if (SystemClock.uptimeMillis() - homePressedAt < HOME_LEFT_MS || BootOpen.homeKeyWithin(this, HOME_LEFT_MS)) {
+            // Said, as the other refusals below are: an H96 Max box (RK3528, Android 14) had the
+            // system start its Home over the app just opened at boot, and Aerial came back with no
+            // reason in the report (issue #1956).
+            if (BootOpen.openedWithin(this, BOOT_TARGET_COVER_MS)) DiagLog.i("guard: stock launcher after a Home press; not opening what the TV starts on again")
+            return false
+        }
         if (!BootOpen.openedWithin(this, if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) BOOT_TARGET_COVER_MS else WAKE_TARGET_COVER_MS)) return false
         val (openedAt, reopen) = BootOpen.lastOpen(this) ?: return false
         // Once per open, and not after a key: the firmware's cover comes on its own, while a viewer
