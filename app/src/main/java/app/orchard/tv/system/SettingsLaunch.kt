@@ -39,17 +39,33 @@ internal fun settingsLaunchIntent(context: Context, intent: Intent): Intent {
 internal object LaunchFallback {
     private var rest: List<Intent> = emptyList()
     private var armedAt = 0L
+    private var coveredAt = 0L
 
     fun arm(rest: List<Intent>) {
         this.rest = rest
         armedAt = SystemClock.uptimeMillis()
+        coveredAt = 0L
+    }
+
+    /**
+     * The guard is bringing Aerial back over the stock launcher it did not open. A page that crashes
+     * on the way in shows that launcher first, and Aerial is back later than [BOUNCE_MS]: Xiaomi's
+     * ETHERNET_SETTINGS resolves to MitvEthernetActivity, which MiTVSettings2.apk does not contain,
+     * so the page died 80 ms in, PatchWall's BootActivity came up, and Aerial was back 1 s after the
+     * open with no next page tried (issue #1995, the reporter's logcat).
+     */
+    fun coveredByStockHome() {
+        val now = SystemClock.uptimeMillis()
+        if (rest.isNotEmpty() && now - armedAt <= COVER_MS) coveredAt = now
     }
 
     /** The next page to try, if Aerial is back too soon after the last one; called on resume. */
     fun next(): Intent? {
         val pages = rest
         rest = emptyList()
-        if (pages.isEmpty() || SystemClock.uptimeMillis() - armedAt > BOUNCE_MS) return null
+        val age = SystemClock.uptimeMillis() - armedAt
+        val soon = age <= BOUNCE_MS || (coveredAt >= armedAt && age <= COVER_MS)
+        if (pages.isEmpty() || !soon) return null
         arm(pages.drop(1))
         return pages.first()
     }
@@ -60,4 +76,7 @@ internal object LaunchFallback {
      * the settings app.
      */
     private const val BOUNCE_MS = 800L
+
+    /** Back by way of the stock launcher after a crash: 1.0 s on #1995's TV. */
+    private const val COVER_MS = 2_500L
 }

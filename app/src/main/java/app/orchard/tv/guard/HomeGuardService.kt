@@ -1,5 +1,6 @@
 package app.orchard.tv.guard
 
+import app.orchard.tv.system.LaunchFallback
 import app.orchard.tv.system.Receivers
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -243,6 +244,8 @@ class HomeGuardService : AccessibilityService() {
                 return
             }
             Log.i(TAG, "stock launcher $pkg in front by usage stats; bringing Aerial back")
+            // A settings page that crashed on the way in: Aerial opens the next one (issue #1995).
+            LaunchFallback.coveredByStockHome()
             val woke = SystemClock.elapsedRealtime() - screenOnAt < WAKE_WINDOW_MS
             if (!woke && homeKeyReachesAerial && isDefaultHome() && pressHomeForStock()) {
                 broughtBackAt = SystemClock.uptimeMillis()
@@ -2459,6 +2462,7 @@ class HomeGuardService : AccessibilityService() {
             }
             Log.i(TAG, "stock home $pkg came to the front; bringing Aerial back")
             DiagLog.i("guard: stock home $pkg/$cls in front, not opened on purpose${if (allowStockUntil != 0L) " (allowance ran out)" else ""}; bringing Aerial back")
+            LaunchFallback.coveredByStockHome()
             // Shortly after the screen lit, this is the wake itself (issue #111).
             goHome(woke = SystemClock.elapsedRealtime() - screenOnAt < WAKE_WINDOW_MS)
             return
