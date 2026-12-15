@@ -71,7 +71,7 @@ enum class ScreensaverMode(val key: String) {
  *
  * - Built-in: Aerial's own Mac-style pictures, drawn on the TV ([Gradients]).
  * - Daily: Bing's photo of the day (cn.bing.com, reachable from China without a proxy). The last
- *   eight are kept; "daily:latest" always follows the newest.
+ *   eight and the one selected by date are kept; "daily:latest" follows the newest.
  * - Photos: pictures uploaded from a phone through the setup page ([PhoneServer]). "photos:rotate"
  *   shows a different one of them each day (issue #27).
  * - Auto: the previous behaviour, light taken from the focused app's artwork.
@@ -955,10 +955,8 @@ object Wallpapers {
                             .put("start", img.optString("fullstartdate")),
                     )
                 }
-                File(dailyDir, "index.json").writeText(index.toString())
-                // Keep only what Bing still lists.
-                val keep = (0 until index.length()).map { index.getJSONObject(it).getString("date") + ".jpg" }.toSet()
-                dailyDir.listFiles { f -> f.extension == "jpg" && f.name !in keep }?.forEach { it.delete() }
+                val selected = if (before == market) prefs.getString("selected", null) else null
+                writeDailyIndex(dailyDir, index, selected)
                 true
             }.onFailure { Log.w(TAG, "daily photos unavailable", it) }.isSuccess.also { dailyFailed = !it }
         }
