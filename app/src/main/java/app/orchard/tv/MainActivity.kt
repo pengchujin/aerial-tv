@@ -287,7 +287,9 @@ class MainActivity : ComponentActivity() {
         val fresh = savedInstanceState == null
         FontWarmup.start(this)
         val uhd = UhdCanvas.scale(this)
-        if (DiagLog.softLayer(this) || !DiagLog.hardwareBitmaps(this)) app.orchard.tv.ui.components.allowHardwareBitmaps = false
+        app.orchard.tv.ui.components.allowHardwareBitmaps =
+            Build.VERSION.SDK_INT >= 26 && Build.FINGERPRINT != "robolectric" &&
+                !DiagLog.softLayer(this) && DiagLog.hardwareBitmaps(this)
         Wallpapers.init(this)
         // A receiver may have started the wallpapers with the app's size; Home's window is the one.
         Wallpapers.fitScreen(this)

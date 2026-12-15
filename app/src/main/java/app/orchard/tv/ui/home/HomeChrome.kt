@@ -585,10 +585,15 @@ private val PlateTint = floatArrayOf(
 )
 
 /** The glass picture with the plate's tint applied ahead of time, so the plate is one plain draw. */
-private fun plateTinted(src: ImageBitmap): ImageBitmap {
-    val out = src.asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+internal fun plateTinted(src: ImageBitmap): ImageBitmap {
+    val bmp = src.asAndroidBitmap()
+    val soft = if (android.os.Build.VERSION.SDK_INT >= 26 && bmp.config == android.graphics.Bitmap.Config.HARDWARE) {
+        bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    } else bmp
+    val out = android.graphics.Bitmap.createBitmap(soft.width, soft.height, android.graphics.Bitmap.Config.ARGB_8888)
     val paint = android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(PlateTint) }
-    android.graphics.Canvas(out).drawBitmap(src.asAndroidBitmap(), 0f, 0f, paint)
+    android.graphics.Canvas(out).drawBitmap(soft, 0f, 0f, paint)
+    if (soft !== bmp) soft.recycle()
     return out.frozen().asImageBitmap()
 }
 
