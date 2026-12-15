@@ -17,6 +17,7 @@
 | 8R734_A7HP（titanite，RTD2885P） | Android 13，SELinux permissive | 画面在、没有焦点、反复 ANR：守护按组件拉起的 standard 任务在 SurfaceFlinger 里一直隐藏，见下「titanite 的 standard 任务」；以 HOME 方式拉起后正常。开机和主页键由固件按组件选，见下 | 户主实测，2026-10-30 |
 | 松下 TH-55HX560C（创维代工，天赐系统，GX580C，m7221） | Android 8.0 | 主页键、返回都能回 Aerial；`TvInputManager` 一个信号源都没有，控制中心显示「没有可用的信号源」。还不知道天赐切信号源的接口 | #370 |
 | 8R134 / 8R145、K3 Pro 等 | Android 11 | 见 #43、#155：开机先进自家桌面，切信号源时经过 `com.tianci.tv/.SkyLauncher` | #43、#155 |
+| 1AA46_V58FP（酷开） | Android 9 | 默认开机 `Boot Denial: startProcessLocked()` 拦 Aerial 自启且重置 `accessibility_enabled=0`；报告人实测在电视「设置 → 应用 → 应用启动管理」中把 Aerial 设为「允许后台自启动 / 保持后台运行」（不要选「不处理」）后，开机 0 次拦截、`accessibility_enabled=1`，冷启动直达 Aerial | [#1891](https://github.com/pengchujin/aerial-tv/issues/1891) |
 
 ## 创维 / 酷开 K3 7T634_P3H（mt9633 / mt9952，Android 13）：1.87 复测（2026-11-08，#864）
 
