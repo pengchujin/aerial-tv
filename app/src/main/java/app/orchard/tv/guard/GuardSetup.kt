@@ -483,7 +483,7 @@ object GuardSetup {
         if (adbDancing) return // the toggle below writes a 0 on purpose; nothing may undo it
         if (!isUserUnlocked(context) || !keepAdb(context)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
-        if (usbOtgFollowsAdb) return
+        if (keepAdbSkipped(context)) return
         val resolver = context.contentResolver
         if (Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) == 0) {
             runCatching {
@@ -542,12 +542,23 @@ object GuardSetup {
      * gone (JmGO m7642_JmGO_H7A0, Android 9, MT7663 Wi-Fi, issue #1967: wlan0 missing after the
      * install, back once the reporter set the USB functions to mtp so the next boot was host).
      * Keep ADB is left alone there: writing adb_enabled is what can turn the config to "adb".
+     *
+     * Not on Xiaomi, where the file is there too and keep_adb is the point: Xiaomi switches ADB off
+     * on every wake. Redmi G Pro 27U (MiTV-MFFU1, MT9655, Android 14) has the file, its USB config is
+     * "adb" and its Wi-Fi on the USB bus works; 2.29 skipped keep_adb there and ADB stayed off after
+     * a wake (reported to the owner; the owner's MiTV-MFTR0 lost ADB the same way on 2.29).
      */
     private val usbOtgFollowsAdb: Boolean by lazy {
         runCatching { java.io.File("/vendor/etc/adb_enable_on.ini").exists() }
             .getOrDefault(false)
             .also { if (it) DiagLog.i("guard: USB OTG mode follows ADB on this board; keep_adb writes nothing") }
     }
+
+    private fun keepAdbSkipped(context: Context): Boolean =
+        usbOtgFollowsAdb && runCatching { context.packageManager.getPackageInfo("com.xiaomi.mitv.settings", 0) }.isFailure
+
+    /** For reports: keep_adb is on but does nothing on this board (usbOtgFollowsAdb). */
+    fun keepAdbNote(context: Context): String = if (keepAdb(context) && keepAdbSkipped(context)) " (not applied: USB OTG follows ADB here)" else ""
 
     /** adbd answering on the TV itself; a refusal means it is not in TCP mode. */
     internal fun adbdListens(port: Int): Boolean = try {

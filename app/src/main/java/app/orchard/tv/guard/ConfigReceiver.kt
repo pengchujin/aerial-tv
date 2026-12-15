@@ -232,7 +232,7 @@ class ConfigReceiver : BroadcastReceiver() {
         }
         val forgot = intent.getBooleanExtra("forget_input_crash", false) && HomeGuardService.forgetMotionCrash(context)
         GuardSetup.ensureEnabled(context)
-        resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
+        resultData = "keep_adb=${GuardSetup.keepAdb(context)}${GuardSetup.keepAdbNote(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
             (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: "") +
             (if (intent.hasExtra("forget_input_crash")) " forget_input_crash=$forgot" else "")
     }
