@@ -2,6 +2,16 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-15 2.31 发版）
+
+- **2.31（versionCode 190），附带 Aerial Lite 1.51（53，未改动），2026-12-15 发布**（[v2.31](https://github.com/pengchujin/aerial-tv/releases/tag/v2.31)）：clean 编译，三个包签名 e089…6685，standard 与 Lite 单元测试全过（新增 `FrameReaderTest`、`PlateTintedTest`、`KeepAdbSkippedTest`）。
+  - 改动：`LiveWallpaper.FrameReader.close()` 不再永久关停线程池，改由 `shutdown()` 仅在 `onDispose` 调用（729a384）；`HomeChrome.plateTinted()` 先把 `HARDWARE` 位图拷到软件再画，`MainActivity` 每次启动按配置刷新 `allowHardwareBitmaps`（d5c0ad8）；`GuardSetup` 仅在真正跳过 `keep_adb` 时记 `keep_adb writes nothing`（fdabc8e）；`docs/devices/skyworth-coocaa.md` 补录 #1891 创维 `1AA46_V58FP` Android 9 开机自启放行办法（9155a69）。
+  - 小米 MFTR0：`install-multiple -r` + `31.dm`（`speed-profile / install-dm`），守护正常，连续两次进设置再按主页键返回均成功解码离页帧（825 ms / 632 ms）并重新打开影片文件补帧，`glass frame decoded: false` 0 条；`ADB adb_enabled=1 keep_adb=true`，`keep_adb writes nothing` 0 条；7 个信号源正常。
+  - TCL MT5879：`tcast-push.py` 推 guard 包，截图确认焦点在「同意」后确定；`compile -m speed`；两个 `com.tcl.walleve` 服务完整保留；从 `com.tcl.browser` 按主页键回 Aerial；`ADB adb_enabled=1 keep_adb=true (not applied: USB OTG follows ADB here)`，`keep_adb writes nothing` 准确 1 条；7 个信号源正常。
+  - 两台 `logcat -b crash` 均无崩溃；`plateTinted` 的 `HARDWARE` 分支与 `hw_bitmaps` 切换回 `true` 分支仅在 Robolectric 单测验证，未在真机改动户主壁纸或诊断开关专项触发。
+  - 官网已部署：两个域名 `version.txt` 为 `v2.31`，`notes.json` 第一条为 `2.31`；三个 APK 从官网下载回来，MD5 与本地 release 包一致。
+  - 两台现在装的都是正式包 2.31（190）。**下次发版 versionCode ≥ 191，Lite ≥ 54。**
+
 ## 现状（2026-12-15 发版）
 
 - **2.30（versionCode 189）+ Aerial Lite 1.51（53），2026-12-15 发布**（[v2.30](https://github.com/pengchujin/aerial-tv/releases/tag/v2.30)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard 单测 376 个全过。
