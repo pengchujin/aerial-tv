@@ -2,6 +2,24 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-15 巡检，未发版）
+
+- 全量巡检：issue 和 PR 逐个看过，最后是用户发言的那些都处理了，归类在 `local/triage/2026-12-15-full.md`，回复 `replies-2026-12-15.py`（42 条已发，`posted-2026-12-15.txt`）。关了 17 个（#1962 #1857 #1999 #2003 #1933 #1967 #2035 #2037 #2039 #2019 #1950 #1890 #1803 #1785 #1889 #1530 #1720）；#2022 #2036 #2027 #2031 加 enhancement；#1980 #2030 #2032 #2034 #2038 #2029 #1901 #1997 #1948 #1978 #1731 在等用户补信息。收尾时又拉了一遍（`raw-2026-12-15b`），没有新 issue，也没有新回复。
+- **合入 PR**：#2025（手机同时上传几个屏保视频时，每个上传各自预留空间和名额）、#2024（每日照片按日期选中后保持不变，直到选了别的；Lite 同步）。
+- **自己的改动**（每个一个提交）：
+  - #1995 `LaunchFallback`：设置页打开后，如果 2.5 s 内被原桌面盖住（守护拉回 Aerial），也算「没打开」，会试下一个页面（b01785f，`LaunchFallbackTest`）。
+  - #1956 开机打开信号源后马上按主页键，不再重复打开信号源，只记日志（3b9c9d0）。
+  - #2011 视频壁纸进 App 时只用 PixelCopy、不解码；人在 App 里时不追帧，回到首页再追（5677d59）。
+  - #1822 极米没有光机亮度接口、但有 `GimiConfigManager` 的机型，不显示亮度条（238aef3）。
+  - #2033 #2021 新增 `system/VendorBacklight.kt`：海思 HitvManager / MStar TvManager 的背光接口，用在 `ignoresScreenBrightness` 的机型上；康佳 9652 进 devices.json（3e993ca，Lite 共用，e198a4c）。
+  - #2023 开机信号源要是桌面类 App，先放行原桌面（4276421）。
+  - #2028 儿童模式开机 3 分钟内，不挡 `bootStockMs` 机型的原桌面（698e81b）。
+  - keep_adb：#1967 的 `adb_enable_on.ini` 例外只在没有 `com.xiaomi.mitv.settings` 时生效；诊断报告和 ConfigReceiver 回复会写明「没生效」（db5482f）。2.29 在小米（红米 G Pro 27U、MFTR0 都有这个文件）上不写 keep_adb，ADB 会被关掉，有用户在推特上指出来了。我们的 MFTR0 和小米显示器现在 5555 连不上，很可能就是这个原因，要户主手动开一次 ADB。
+  - README：荣耀 HiTV-M1 ⚠️（#2039）、创维数字 Q5044 ✅（#2019）。XK03U 的机型笔记写了亮度（#1822）。
+- **验证**：standard / guard / Lite release 都编得过，standard 单测 376 个、Lite 9 个全过，Lite lint 0 错误，guard 包签名 e089…6685。TCL MT5879 装测试包 2.29-test（**versionCode 188**，这个版本号改动没有提交，已经改回 187）：多屏互动推送，截图看过焦点在「同意」才确定；compile 状态 speed；两个 walleve 服务还在；selftest 守护、从浏览器 0.2 s 回 Aerial、7 个信号源都 PASS。`PREVIEW_SCREENSAVER` 录屏逐帧看：首页进屏保接的是同一段影片，没有黑帧（退出那段没录到）。`logcat -b crash` 里没有 Aerial。
+- **没在真机上验证的**：#1995 #2011 #1822 #2033 #2021 #2023 #2028、#1956 的日志、keep_adb 的小米改动、PR #2025 #2024。小米上什么都没测，因为 ADB 被关了。TCL 用的是 Aerial 壁纸，没有走到 #2011 那条路径。
+- **下次发版**：versionCode ≥ 189（TCL 上现在是 188），Lite ≥ 53。发版说明里要写清楚：安卓 9/10 上从 2.27 / 2.28 升级，还要用安装命令或 U 盘覆盖一次（#1977）；小米用户升级后 keep_adb 才会生效。
+
 ## 现状（2026-12-13 发版）
 
 - **2.29（versionCode 187）+ Aerial Lite 1.50（52），2026-12-13 发布**（[v2.29](https://github.com/pengchujin/aerial-tv/releases/tag/v2.29)）：下面一节的全部改动。干净编译（clean），三个包签名 e089…6685，standard 单测 362 个全过，Lite lint 通过。小米 MFTR0：install-multiple + APK 里的 `assets/aerial-dm/31.dm`（speed-profile / install-dm），selftest 守护、从设置 0.4 s 回 Aerial、8 个信号源；`PREVIEW_SCREENSAVER` 录屏逐帧看：首页 → 航拍屏保同一段影片接上、无黑帧，返回键回首页。TCL MT5879：`tcast-push.py` 推 guard 包（本机 http.server 提供），截图确认焦点在「同意」后确定，compile speed，两个 walleve 服务保留；selftest 守护、从浏览器 0.4 s 回 Aerial、7 个信号源；屏保进出截图正常。两台 `logcat -b crash` 没有 Aerial。官网已部署，两个域名 version.txt 是 v2.29、notes.json 第一条 2.29，三个 APK 从官网整包下载回来，字节数和 MD5 都和 Release 一致。已给 15 个修过的 issue 和 PR #1976 #1971 贴 Release 链接（`local/triage/release-2.29-posts.py`），issue 留着等确认；#1977 里再次说明安卓 9 上 2.27 / 2.28 这一次要用安装命令覆盖。两台现在装的是正式包 2.29（187）。**下次发版 versionCode ≥ 188，Lite ≥ 53。**
