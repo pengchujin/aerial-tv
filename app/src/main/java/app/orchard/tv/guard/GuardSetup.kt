@@ -549,13 +549,18 @@ object GuardSetup {
      * a wake (reported to the owner; the owner's MiTV-MFTR0 lost ADB the same way on 2.29).
      */
     private val usbOtgFollowsAdb: Boolean by lazy {
-        runCatching { java.io.File("/vendor/etc/adb_enable_on.ini").exists() }
-            .getOrDefault(false)
-            .also { if (it) DiagLog.i("guard: USB OTG mode follows ADB on this board; keep_adb writes nothing") }
+        runCatching { java.io.File("/vendor/etc/adb_enable_on.ini").exists() }.getOrDefault(false)
     }
 
-    private fun keepAdbSkipped(context: Context): Boolean =
-        usbOtgFollowsAdb && runCatching { context.packageManager.getPackageInfo("com.xiaomi.mitv.settings", 0) }.isFailure
+    private val keepAdbSkippedLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    internal fun keepAdbSkipped(context: Context, usbOtg: Boolean = usbOtgFollowsAdb): Boolean {
+        val skipped = usbOtg && runCatching { context.packageManager.getPackageInfo("com.xiaomi.mitv.settings", 0) }.isFailure
+        if (skipped && keepAdbSkippedLogged.compareAndSet(false, true)) {
+            DiagLog.i("guard: USB OTG mode follows ADB on this board; keep_adb writes nothing")
+        }
+        return skipped
+    }
 
     /** For reports: keep_adb is on but does nothing on this board (usbOtgFollowsAdb). */
     fun keepAdbNote(context: Context): String = if (keepAdb(context) && keepAdbSkipped(context)) " (not applied: USB OTG follows ADB here)" else ""
