@@ -164,7 +164,7 @@ object Brightness {
             // their own TV services and ignore the system setting; Control Center opens their
             // picture panels. Before Android 6.0 WRITE_SETTINGS is granted at install.
             isTcl(context) || isSony(context) || isVidaa(context) || isLetv(context) || SystemProbe.skyworthPicturePanel(context) ||
-                DeviceProfile.current(context).ignoresScreenBrightness ||
+                DeviceProfile.current(context).ignoresScreenBrightness || xgimiWithoutLightEngine() ||
                 Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(context) -> null
             else -> {
                 // Only extend the standard path; existing native controls and picture panels win.
@@ -178,6 +178,17 @@ object Brightness {
             }
         }
     }
+
+    /**
+     * An XGIMI on the MStar `ironman` platform (its GimiConfigManager is there) without the DLP
+     * light-engine HAL: nothing a third-party app can write changes the picture. Z6X 4th gen XK03U
+     * (m7221, Android 8): the slider sprang back to 102, the panel never changed, no backlight node
+     * under /sys, and the light HAL's CPU time stayed flat while it was dragged; its only brightness
+     * is a picture setting for video playback (issue #1822, the reporter's adb). The model string is
+     * "XGIMI TV" on other XGIMIs too, so the platform tells, not the model.
+     */
+    private fun xgimiWithoutLightEngine(): Boolean =
+        !SystemProbe.hasXgimiBrightness && runCatching { Class.forName("com.xgimi.clients.GimiConfigManager") }.isSuccess
 
     /**
      * XGIMI's light-engine level one notch from [current], or null on a TV without the engine.
