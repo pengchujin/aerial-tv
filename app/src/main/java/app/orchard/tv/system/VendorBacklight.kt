@@ -1,5 +1,6 @@
 package app.orchard.tv.system
 
+import android.util.Log
 import java.lang.reflect.Method
 
 /**
@@ -7,6 +8,7 @@ import java.lang.reflect.Method
  * profile says screen_brightness leaves the panel alone (DeviceProfile.ignoresScreenBrightness).
  * Only there: the same classes ship on many other TVs, where the existing paths are the ones that
  * were tried. Looked up once per process; a TV without either class pays one Class.forName each.
+ * Shared with Lite (lite/build.gradle.kts copies it): plain reflection, nothing past Android 4.0.
  *
  * - HiSilicon HiMW: `com.hisilicon.android.tvapi.HitvManager.getInstance().getPicture()`,
  *   getBacklight() 0..100 and setBacklight(level, writeDb, execute) returning 0 on success — what
@@ -57,7 +59,7 @@ internal object VendorBacklight {
         if (looked) return backend
         looked = true
         backend = runCatching { hitv() }.getOrNull() ?: runCatching { mstar() }.getOrNull()
-        backend?.let { DiagLog.i("brightness: middleware backlight ${it.javaClass.simpleName}") }
+        backend?.let { Log.i("AerialBrightness", "middleware backlight ${it.javaClass.simpleName}") }
         return backend
     }
 

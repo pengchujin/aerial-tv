@@ -68,7 +68,9 @@ object Brightness {
             installed(context, "com.tcl.settings") || installed(context, "com.sony.dtv.configsettings") ||
                 // Sony's name on Dangbei's China firmware (BRAVIA BF1, the full app's issue #1355).
                 Build.MANUFACTURER.equals("Sony", ignoreCase = true) -> null
-            DeviceProfile.current(context).ignoresScreenBrightness -> null
+            // The middleware's own backlight where the profile says screen_brightness moves nothing
+            // (VendorBacklight, shared with the full app: #2033 #2021).
+            DeviceProfile.current(context).ignoresScreenBrightness -> VendorBacklight.level()?.let { it / 100f }
             Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(context) -> null
             else -> runCatching { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f }.getOrNull()
         }
@@ -88,6 +90,13 @@ object Brightness {
         VidaaBacklight.level(context)?.let { current ->
             val next = VidaaBacklight.step(current, direction)
             return if (VidaaBacklight.setLevel(context, next)) next else current
+        }
+        if (DeviceProfile.current(context).ignoresScreenBrightness && !installed(context, "com.xiaomi.mitv.settings") && !installed(context, "com.tcl.settings")) {
+            VendorBacklight.level()?.let { current ->
+                val step = (if (direction > 0) (current / 5 + 1) * 5 else ((current + 4) / 5 - 1) * 5).coerceIn(1, 100)
+                VendorBacklight.setLevel(step)
+                return VendorBacklight.level()?.let { it / 100f }
+            }
         }
         val current = level(context) ?: return null
         val percent = Math.round(current * 100)

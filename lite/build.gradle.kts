@@ -92,6 +92,7 @@ val copySources by tasks.registering(Copy::class) {
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/MitvPanel.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/JamdeoBinder.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/VidaaBacklight.kt"))
+    from(rootProject.file("app/src/main/java/app/orchard/tv/system/VendorBacklight.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/DeviceProfile.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/OutputDevice.kt"))
     into(sharedSources.map { it.dir("app/orchard/tv/lite") })
