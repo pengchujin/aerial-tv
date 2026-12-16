@@ -287,7 +287,27 @@ object SystemProbe {
             ?: xgimiSettingsIntent(context, "Settings://com.xgimi.misckey.main/mainPage")
             ?: smartisanSettingsIntent(context)
             ?: konkaSettingsIntent(context)
+            ?: haierSettingsPanel(context)
             ?: settingsActivityIntent(context)
+
+    /**
+     * Haier's settings menu (picture, sound, energy, system) is a floating window its menusetting.ui
+     * app shows from a service, the one the remote's menu key brings up. Haier HRA982_ALI7G_A (YunOS,
+     * Amlogic, Android 9): settings went to com.haier.tv.menusetting/.RootActivity, which there is
+     * the HDMI / no-signal page; this service, started with command 0 while Aerial was in front,
+     * drew the menu over Aerial (issue #2041, the reporter's agent with adb). Only an exported one.
+     */
+    private fun haierSettingsPanel(context: Context): Intent? {
+        val intent = Intent(HAIER_SETTINGS_ACTION).setComponent(HAIER_SETTINGS_PANEL).putExtra("command", 0)
+        val info = runCatching { context.packageManager.resolveService(intent, 0)?.serviceInfo }.getOrNull() ?: return null
+        return intent.takeIf {
+            info.exported && info.enabled && info.applicationInfo.enabled &&
+                (info.permission.isNullOrEmpty() || context.checkCallingOrSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
+    private const val HAIER_SETTINGS_ACTION = "com.haier.settings.intent.action.SettingsService"
+    private val HAIER_SETTINGS_PANEL = ComponentName("com.haier.tv.menusetting.ui", "com.haier.tv.menusetting.ui.SettingsService")
 
     /**
      * Konka 9652 (kkm7642, Android 9) runs Smartisan TNT (ME柚OS): Konka's settings service is
@@ -634,6 +654,14 @@ object SystemProbe {
             context.sendBroadcast(intent)
             return
         }
+        if (intent.component == HAIER_SETTINGS_PANEL) {
+            val shown = runCatching {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            }.getOrNull() != null
+            if (shown) return
+            context.startActivity(settingsLaunchIntent(context, settingsActivityIntent(context)))
+            return
+        }
         if (intent.component == KONKA_SETTINGS) {
             if (runCatching { context.startService(intent) }.getOrNull() != null) return
             context.startActivity(settingsLaunchIntent(context, settingsActivityIntent(context)))
@@ -976,6 +1004,11 @@ object SystemProbe {
         if (runCatching { pm.resolveActivity(yunos, 0)?.activityInfo }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(yunos) }.isSuccess
         ) return true
+        // Haier YunOS: its source page, where the remote's input key turns to the list of inputs
+        // (see haierSourcePage). Last, so no TV that opened one of the panels above changes.
+        haierSourcePage(context)?.let { page ->
+            if (runCatching { context.startActivity(page) }.isSuccess) return true
+        }
         return false
     }
 
@@ -1290,17 +1323,34 @@ object SystemProbe {
     private fun haierRoute(context: Context, info: TvInputInfo): Intent? {
         if (info.type != TvInputInfo.TYPE_HDMI || !info.id.startsWith(DROIDLOGIC_INPUTS)) return null
         val hw = hw(info.id) ?: return null
-        val intent = Intent().setComponent(ComponentName(HAIER_MENU, "$HAIER_MENU.RootActivity"))
+        if (!haierRootStartable(context)) return null
+        // A new task each time: RootActivity is the TV's player and usually still running, and a
+        // start that matched its task only brought that task to the front, extras dropped, so
+        // every HDMI tile stayed on the input last played (Haier HRA982_ALI7G_A, Android 9, issue
+        // #2041: `am start` there answered "its current task has been brought to the front").
+        return Intent().setComponent(HAIER_ROOT)
             .putExtra("isNewSource", 1)
             .putExtra("sourceid", hw)
-        val activity = runCatching { context.packageManager.getActivityInfo(intent.component!!, 0) }.getOrNull() ?: return null
-        return intent.takeIf {
-            activity.exported && activity.enabled && activity.applicationInfo.enabled &&
-                (activity.permission == null || ContextCompat.checkSelfPermission(context, activity.permission) == PackageManager.PERMISSION_GRANTED)
-        }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 
-    private const val HAIER_MENU = "com.haier.tv.menusetting"
+    /**
+     * Haier's source page (the input playing, or "no signal"), where the remote's input key turns
+     * to the list of inputs; null where Aerial may not start it. Haier HRA982_ALI7G_A (YunOS,
+     * Amlogic, Android 9): the input key did nothing with Aerial in front, and the reporter's agent
+     * opened this page and the key's second press showed the list (issue #2041).
+     */
+    fun haierSourcePage(context: Context): Intent? =
+        if (haierRootStartable(context)) Intent().setComponent(HAIER_ROOT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else null
+
+    private fun haierRootStartable(context: Context): Boolean {
+        val activity = runCatching { context.packageManager.getActivityInfo(HAIER_ROOT, 0) }.getOrNull() ?: return false
+        return activity.exported && activity.enabled && activity.applicationInfo.enabled &&
+            (activity.permission == null || ContextCompat.checkSelfPermission(context, activity.permission) == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private val HAIER_ROOT = ComponentName("com.haier.tv.menusetting", "com.haier.tv.menusetting.RootActivity")
+
     private const val DROIDLOGIC_INPUTS = "com.droidlogic.tvinput/"
 
     private const val JMGO_TV = "com.jmgo.tv"

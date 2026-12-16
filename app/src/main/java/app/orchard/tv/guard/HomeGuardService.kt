@@ -44,6 +44,7 @@ import app.orchard.tv.system.CoocaaHome
 import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.SystemProbe
+import app.orchard.tv.settings.Restricted
 
 /**
  * Keeps Aerial as the home screen on firmwares that will not let a third-party app own HOME
@@ -1920,6 +1921,7 @@ class HomeGuardService : AccessibilityService() {
         // Any key that is done: whatever it did to the volume (Control Center's slider) is in.
         // Deferred off onKeyEvent so AudioManager Binder IPC never delays InputDispatcher.
         if (event.action == KeyEvent.ACTION_UP) handler.post { if (!destroyed) volumeSeen = volumeNow() }
+        if (event.keyCode == KeyEvent.KEYCODE_TV_INPUT) return takeInputKey(event)
         if (event.keyCode != KeyEvent.KEYCODE_HOME && !isStrayHome(event)) return false
         if (takeCecHome(event)) return true
         // A profile's filterHomeAlways takes Home with Aerial the default too: Coocaa starts its own
@@ -1967,6 +1969,31 @@ class HomeGuardService : AccessibilityService() {
                 goHome()
                 closeSystemDialogs()
             }
+        }
+        return true
+    }
+
+    /** The page the input key's press went to, opened as it comes up; null when the key was left alone. */
+    private var inputKeyPage: Intent? = null
+
+    /**
+     * The remote's input key over Aerial, on Haier YunOS: the firmware gave it to nobody with Aerial
+     * in front (the stock launcher answers it with Haier's source page, where a second press shows
+     * the list of inputs), so it did nothing. Taken here, before the firmware, and that page opened
+     * (Haier HRA982_ALI7G_A, Amlogic, Android 9, issue #2041: the reporter's agent took the key in
+     * an accessibility filter and opened the page, the second press then showed the list). Only
+     * where that page is there for Aerial to start, and not in Kids or Elders mode, which switch
+     * only to the inputs they show.
+     */
+    private fun takeInputKey(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            inputKeyPage = if (aerialResumed && !Restricted.active) SystemProbe.haierSourcePage(this) else null
+            if (inputKeyPage != null) DiagLog.i("guard: input key taken over Aerial; opening Haier's source page")
+        }
+        val page = inputKeyPage ?: return false
+        if (event.action == KeyEvent.ACTION_UP) {
+            inputKeyPage = null
+            if (!event.isCanceled) handler.post { if (!destroyed) runCatching { startActivity(page) }.onFailure { Log.w(TAG, "source page: $it") } }
         }
         return true
     }
