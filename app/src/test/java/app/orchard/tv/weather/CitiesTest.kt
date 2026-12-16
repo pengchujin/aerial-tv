@@ -22,6 +22,23 @@ class CitiesTest {
         assertEquals("商丘", find("河南省商丘市"))
     }
 
+    @Test fun districtsWhoseNamesStartWithShi() {
+        assertEquals("市北", find("山东省市北区"))
+        assertEquals("市南", find("山东市南区"))
+        assertEquals("山东", Cities.find(app, "山东省市中区")?.province)
+        assertEquals("四川", Cities.find(app, "四川市中区")?.province)
+    }
+
+    @Test fun aliasesAlsoKeepLeadingShi() {
+        assertEquals("市桥", find("广东省市桥街道"))
+    }
+
+    @Test fun shiCanStillBeACitySuffix() {
+        assertEquals("北京", Cities.find(app, "北京市朝阳区")?.province)
+        assertEquals("北京", Cities.find(app, "北京朝阳")?.province)
+        assertEquals("吉林", Cities.find(app, "吉林市昌邑区")?.province)
+    }
+
     @Test fun autonomousRegionsByTheirFullNames() {
         assertEquals("南宁", find("广西壮族自治区南宁市"))
         assertEquals("呼和浩特", find("内蒙古自治区呼和浩特市"))

@@ -32,13 +32,18 @@ object Cities {
         val q = typed.filterNot { it.isWhitespace() }.removePrefix("中国")
         if (q.isEmpty() || q.any { it.code < 0x4e00 || it.code > 0x9fff }) return null
         val cities = load(context)
-        fun inProvince(city: City) = city.province.isNotEmpty() && q.startsWith(city.province)
-        fun rest(city: City) = short(q.removePrefix(city.province).trimStart('省', '市').replace(region, ""))
+        fun inProvince(city: City, matches: (String) -> Boolean): Boolean {
+            if (city.province.isEmpty() || !q.startsWith(city.province)) return false
+            val rest = q.removePrefix(city.province)
+            // 市 starts the district in 山东省市北区 and 山东市北区, but ends the city in 北京市朝阳区.
+            return matches(short(rest.removePrefix("省").replace(region, ""))) ||
+                (rest.startsWith("市") && matches(short(rest.removePrefix("市"))))
+        }
         // Names before aliases: some places have another place's name as an alias (北京朝阳 is one of 朝外's).
         return cities.firstOrNull { it.name == short(q) }
-            ?: cities.firstOrNull { inProvince(it) && it.name == rest(it) }
+            ?: cities.firstOrNull { city -> inProvince(city) { it == city.name } }
             ?: cities.firstOrNull { short(q) in it.aliases }
-            ?: cities.firstOrNull { inProvince(it) && rest(it) in it.aliases }
+            ?: cities.firstOrNull { city -> inProvince(city) { it in city.aliases } }
     }
 
     /** The listed place called [name] nearest to a point, if one is within [km]. */
