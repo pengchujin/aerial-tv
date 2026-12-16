@@ -561,11 +561,30 @@ object SystemProbe {
      * the same class; see [setXgimiBrightnessLevel].
      */
     fun xgimiBrightnessLevel(): Float? = runCatching {
+        if (xgimiHidesLumens) return@runCatching null
         val dm = xgimiDisplayManager() ?: return@runCatching null
         val get = xgimiDisplayManagerClass()?.getMethod("getDlpLumensLevel") ?: return@runCatching null
         val raw = (get.invoke(dm) as? Number)?.toInt() ?: return@runCatching null
         ((raw and 0xFF) / XGIMI_DLP_LUMENS_MAX.toFloat()).coerceIn(0f, 1f)
     }.getOrNull()
+
+    /**
+     * Whether XGIMI's own feature file for this product hides the lumens setting: the light-engine
+     * calls are in its SDK on every model, light engine or not. Z6X 4th gen XK03U (MStar m7221,
+     * Android 8, product Product_zm02): getDlpLumensLevel / setDlpLumensLevel are there, so
+     * Control Center showed a slider that moved nothing, and the file says
+     * "hide_lumens_performance": "true" (issue #1822, the reporter read it on the TV). Read once.
+     */
+    private val xgimiHidesLumens: Boolean by lazy {
+        runCatching {
+            java.io.File("/vendor/etc/xgimiconfig/feature_${Build.PRODUCT}.ini").takeIf { it.length() in 1..256_000 }?.readText()
+                ?.let(::xgimiFeaturesHideLumens) == true
+        }.getOrDefault(false)
+    }
+
+    internal fun xgimiFeaturesHideLumens(features: String): Boolean = XGIMI_HIDE_LUMENS.containsMatchIn(features)
+
+    private val XGIMI_HIDE_LUMENS = Regex("\"hide_lumens_performance\"\\s*[:=]\\s*\"?true\"?", RegexOption.IGNORE_CASE)
 
     /**
      * The class, only on devices that have XGIMI's SDK in their boot class path. Looked up once:
