@@ -3263,6 +3263,16 @@ class HomeGuardService : AccessibilityService() {
             // Dangbei launcher preinstalled by Skyworth: Tianci's Home starts cos.launcher.Mac, the
             // screen shown is this one (7S72_G25, m7221, Android 8, issue #1297, the reporter's log).
             "com.cos.launcher" to listOf("com.dangbei.tvlauncher.IndexActivity"),
+            // JD's launcher on Coocaa's JD edition (3A202_K3 / 50K3JD01, Android 14): Home is
+            // ui.activity.TvEntryActivity, started by the system; JD's own process then starts
+            // MainActivity and its elder mode's ElderMainActivity 16-307 ms after the guard had
+            // brought Aerial back, and the guard took those for an app the viewer opened, so the
+            // elder home stayed until the next press (issue #2032, the reporter's timeline of
+            // five presses: three lost this way).
+            "com.jd.tvos.launcher" to listOf(
+                "com.jd.tvos.launcher.MainActivity",
+                "com.jd.tvos.launcher.ui.activity.elder.ElderMainActivity",
+            ),
         )
 
         /**
