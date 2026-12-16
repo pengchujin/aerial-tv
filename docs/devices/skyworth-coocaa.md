@@ -302,3 +302,9 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
   ```
   设完打开影视仓，Aerial 不再 6 秒内被 `am_kill`。没写进安装脚本，只在 issue 里给用户。
 - 普通方式启动的 Aerial 窗口 `visible=false`，HOME intent（`-c HOME -p app.orchard.tv -f 0x10200000`）启动正常，和 titanite 安卓 13 一样。main（2026-12-13，未发版）：`MainActivity.hidesStandardTasks` 对 `com.tianci.system` 从安卓 13 扩到安卓 12（0aa6bad）。没在创维真机上验证。
+
+## 酷开 3A202_K3（50K3JD01 京东联名款，Amlogic T950S，安卓 14，1 GB，#2032，报告人实测）
+
+- 原桌面是京东的 `com.jd.tvos.launcher`，HOME 是 `ui.activity.TvEntryActivity`。重启后固件把 HOME 解析改回京东桌面，`set-home-activity` 能改回来，但每次重启都要再设。
+- 按主页键：系统（uid 1000）20–42 ms 内按组件启动 TvEntryActivity，不经过 HOME 解析，只能靠守护拉回。拉回后京东自己的进程（uid 10021）有时在 16–307 ms 内再起 `.MainActivity`、`ui.activity.elder.ElderMainActivity`（长辈模式），守护把它们当成用户打开的 App，停在长辈模式桌面直到下次按键（5 次里 3 次）。main 上（未发版）把这两个界面加进 `HOME_SCREENS_BEHIND_TRAMPOLINES`，没有真机验证。
+- `filterHomeAlways` 在这台更糟：按主页键落到长辈模式桌面、12 秒不回。不要开。

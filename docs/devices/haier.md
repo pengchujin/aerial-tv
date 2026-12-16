@@ -22,3 +22,11 @@ TvInputManager 没有 HDMI。遥控器切到 HDMI 后前台是 `com.haier.tv.men
 - 海尔自己的信源菜单用 `com.haier.tv.menusetting/.RootActivity` 切源：int extra `isNewSource=1`、`sourceid=<HW 号>`（日志 `sourceid=6` → `.../HW6`）。这台的 RootActivity 导出、没有权限要求，第三方 App 能启动（报告人用一个本地小 App 实测 HDMI 1、2 都切过去）。
 - 系统给的名字和机身口是反的：`HW5` 叫 HDMI1，实际是机身 HDMI 2；`HW6` 是机身 HDMI 1。名字用「信号源修正」改。
 - main 上（未发版）：passthrough 打不开、RootActivity 能启动时，HDMI 磁贴走这条（`SystemState.haierRoute`）；统帅 L65F8 的 RootActivity 要签名权限，检测后不用。没有海尔真机，HDMI 3、AV 没验证。
+
+## 海尔 HRA982_ALI7G_A（YunOS，Amlogic t3，安卓 9，#2041，报告人 Agent 实测）
+
+- 原桌面是酷喵（`com.youku.taitan.tv`），另有 `com.yunos.tv.homeshell`。遥控器 HaierTV-RC：菜单键 `key 192 SUPERMENU`，信号源键 `key 186 TV_INPUT`（KEYCODE_TV_INPUT 178）。
+- **设置**：`com.haier.tv.menusetting/.RootActivity` 在这台是 HDMI / 无信号页，不是设置。真正的设置菜单（图像、声音、节能、系统）是 `com.haier.tv.menusetting.ui/.SettingsService`（action `com.haier.settings.intent.action.SettingsService`，`--ei command 0`）画的浮层；Aerial 在前台时启动它，浮层直接盖在 Aerial 上。main 上（未发版）：这个服务存在且导出时，控制中心和设置键都开它（`SystemProbe.haierSettingsPanel`，Lite 同）。
+- **信号源键**：Aerial 在前台时按了没有任何反应。原桌面靠自己响应这个键打开 RootActivity，再按一次翻到「信号源切换」列表（模拟电视 / 数字电视 / 视频 / HDMI-1 / HDMI-2）。RootActivity 没有参数能直接开在列表上（报告人试了 10 组 extras），列表的标题也点不动。main 上（未发版）：守护在 Aerial 前台时接住这个键，打开 RootActivity（`HomeGuardService.takeInputKey`）。
+- **HDMI 磁贴都进 HDMI1**：RootActivity 常驻后台，`am start` 只回「its current task has been brought to the front」，`sourceid` 被丢掉。main 上 `haierRoute` 加了 `FLAG_ACTIVITY_CLEAR_TASK`，每次新起一个。
+- 以上三处都没有在真机上验证（我们没有海尔）。

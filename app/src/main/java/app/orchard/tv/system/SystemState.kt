@@ -287,7 +287,27 @@ object SystemProbe {
             ?: xgimiSettingsIntent(context, "Settings://com.xgimi.misckey.main/mainPage")
             ?: smartisanSettingsIntent(context)
             ?: konkaSettingsIntent(context)
+            ?: haierSettingsPanel(context)
             ?: settingsActivityIntent(context)
+
+    /**
+     * Haier's settings menu (picture, sound, energy, system) is a floating window its menusetting.ui
+     * app shows from a service, the one the remote's menu key brings up. Haier HRA982_ALI7G_A (YunOS,
+     * Amlogic, Android 9): settings went to com.haier.tv.menusetting/.RootActivity, which there is
+     * the HDMI / no-signal page; this service, started with command 0 while Aerial was in front,
+     * drew the menu over Aerial (issue #2041, the reporter's agent with adb). Only an exported one.
+     */
+    private fun haierSettingsPanel(context: Context): Intent? {
+        val intent = Intent(HAIER_SETTINGS_ACTION).setComponent(HAIER_SETTINGS_PANEL).putExtra("command", 0)
+        val info = runCatching { context.packageManager.resolveService(intent, 0)?.serviceInfo }.getOrNull() ?: return null
+        return intent.takeIf {
+            info.exported && info.enabled && info.applicationInfo.enabled &&
+                (info.permission.isNullOrEmpty() || context.checkCallingOrSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
+    private const val HAIER_SETTINGS_ACTION = "com.haier.settings.intent.action.SettingsService"
+    private val HAIER_SETTINGS_PANEL = ComponentName("com.haier.tv.menusetting.ui", "com.haier.tv.menusetting.ui.SettingsService")
 
     /**
      * Konka 9652 (kkm7642, Android 9) runs Smartisan TNT (ME柚OS): Konka's settings service is
@@ -541,11 +561,30 @@ object SystemProbe {
      * the same class; see [setXgimiBrightnessLevel].
      */
     fun xgimiBrightnessLevel(): Float? = runCatching {
+        if (xgimiHidesLumens) return@runCatching null
         val dm = xgimiDisplayManager() ?: return@runCatching null
         val get = xgimiDisplayManagerClass()?.getMethod("getDlpLumensLevel") ?: return@runCatching null
         val raw = (get.invoke(dm) as? Number)?.toInt() ?: return@runCatching null
         ((raw and 0xFF) / XGIMI_DLP_LUMENS_MAX.toFloat()).coerceIn(0f, 1f)
     }.getOrNull()
+
+    /**
+     * Whether XGIMI's own feature file for this product hides the lumens setting: the light-engine
+     * calls are in its SDK on every model, light engine or not. Z6X 4th gen XK03U (MStar m7221,
+     * Android 8, product Product_zm02): getDlpLumensLevel / setDlpLumensLevel are there, so
+     * Control Center showed a slider that moved nothing, and the file says
+     * "hide_lumens_performance": "true" (issue #1822, the reporter read it on the TV). Read once.
+     */
+    private val xgimiHidesLumens: Boolean by lazy {
+        runCatching {
+            java.io.File("/vendor/etc/xgimiconfig/feature_${Build.PRODUCT}.ini").takeIf { it.length() in 1..256_000 }?.readText()
+                ?.let(::xgimiFeaturesHideLumens) == true
+        }.getOrDefault(false)
+    }
+
+    internal fun xgimiFeaturesHideLumens(features: String): Boolean = XGIMI_HIDE_LUMENS.containsMatchIn(features)
+
+    private val XGIMI_HIDE_LUMENS = Regex("\"hide_lumens_performance\"\\s*[:=]\\s*\"?true\"?", RegexOption.IGNORE_CASE)
 
     /**
      * The class, only on devices that have XGIMI's SDK in their boot class path. Looked up once:
@@ -632,6 +671,14 @@ object SystemProbe {
         }
         if (intent.action == XIAOMI_SETTINGS_POPUP.action && intent.`package` == XIAOMI_SETTINGS_POPUP.`package`) {
             context.sendBroadcast(intent)
+            return
+        }
+        if (intent.component == HAIER_SETTINGS_PANEL) {
+            val shown = runCatching {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            }.getOrNull() != null
+            if (shown) return
+            context.startActivity(settingsLaunchIntent(context, settingsActivityIntent(context)))
             return
         }
         if (intent.component == KONKA_SETTINGS) {
@@ -976,6 +1023,11 @@ object SystemProbe {
         if (runCatching { pm.resolveActivity(yunos, 0)?.activityInfo }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(yunos) }.isSuccess
         ) return true
+        // Haier YunOS: its source page, where the remote's input key turns to the list of inputs
+        // (see haierSourcePage). Last, so no TV that opened one of the panels above changes.
+        haierSourcePage(context)?.let { page ->
+            if (runCatching { context.startActivity(page) }.isSuccess) return true
+        }
         return false
     }
 
@@ -1007,15 +1059,22 @@ object SystemProbe {
      */
     fun tclInputPanel(context: Context): Intent? {
         val pm = context.packageManager
-        val intent = if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
-            Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
+        if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
+            return Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
                 .putExtra("TvStatusBar_Type", "Source")
                 .putExtra("TvStatusBar_StartFrom", "input")
-        } else {
-            Intent("com.tcl.insrc.SHOW_WINDOW").setPackage("com.tcl.settings")
+                .takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
         }
-        return intent.takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
+        // TCL 65C715 (RT51, Realtek RTD2851, Android 11) keeps the service in its TV app instead
+        // (com.tcl.sourcemenu.insrc.ShowWindowService); missed, the key opened both panels at once
+        // (issue #2047, the reporter's pm query-services). After TCL settings, so no TV that found
+        // it there changes.
+        return TCL_INPUT_PANEL_PACKAGES.asSequence()
+            .map { Intent("com.tcl.insrc.SHOW_WINDOW").setPackage(it) }
+            .firstOrNull { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
     }
+
+    private val TCL_INPUT_PANEL_PACKAGES = listOf("com.tcl.settings", "com.tcl.tv")
 
     /**
      * TCL's source manager on older Amlogic boards (TCL 55L2, "AOSP on p34a5", Android 5.1.1): the
@@ -1290,17 +1349,34 @@ object SystemProbe {
     private fun haierRoute(context: Context, info: TvInputInfo): Intent? {
         if (info.type != TvInputInfo.TYPE_HDMI || !info.id.startsWith(DROIDLOGIC_INPUTS)) return null
         val hw = hw(info.id) ?: return null
-        val intent = Intent().setComponent(ComponentName(HAIER_MENU, "$HAIER_MENU.RootActivity"))
+        if (!haierRootStartable(context)) return null
+        // A new task each time: RootActivity is the TV's player and usually still running, and a
+        // start that matched its task only brought that task to the front, extras dropped, so
+        // every HDMI tile stayed on the input last played (Haier HRA982_ALI7G_A, Android 9, issue
+        // #2041: `am start` there answered "its current task has been brought to the front").
+        return Intent().setComponent(HAIER_ROOT)
             .putExtra("isNewSource", 1)
             .putExtra("sourceid", hw)
-        val activity = runCatching { context.packageManager.getActivityInfo(intent.component!!, 0) }.getOrNull() ?: return null
-        return intent.takeIf {
-            activity.exported && activity.enabled && activity.applicationInfo.enabled &&
-                (activity.permission == null || ContextCompat.checkSelfPermission(context, activity.permission) == PackageManager.PERMISSION_GRANTED)
-        }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 
-    private const val HAIER_MENU = "com.haier.tv.menusetting"
+    /**
+     * Haier's source page (the input playing, or "no signal"), where the remote's input key turns
+     * to the list of inputs; null where Aerial may not start it. Haier HRA982_ALI7G_A (YunOS,
+     * Amlogic, Android 9): the input key did nothing with Aerial in front, and the reporter's agent
+     * opened this page and the key's second press showed the list (issue #2041).
+     */
+    fun haierSourcePage(context: Context): Intent? =
+        if (haierRootStartable(context)) Intent().setComponent(HAIER_ROOT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else null
+
+    private fun haierRootStartable(context: Context): Boolean {
+        val activity = runCatching { context.packageManager.getActivityInfo(HAIER_ROOT, 0) }.getOrNull() ?: return false
+        return activity.exported && activity.enabled && activity.applicationInfo.enabled &&
+            (activity.permission == null || ContextCompat.checkSelfPermission(context, activity.permission) == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private val HAIER_ROOT = ComponentName("com.haier.tv.menusetting", "com.haier.tv.menusetting.RootActivity")
+
     private const val DROIDLOGIC_INPUTS = "com.droidlogic.tvinput/"
 
     private const val JMGO_TV = "com.jmgo.tv"

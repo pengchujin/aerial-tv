@@ -44,6 +44,7 @@ import app.orchard.tv.system.CoocaaHome
 import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.SystemProbe
+import app.orchard.tv.settings.Restricted
 
 /**
  * Keeps Aerial as the home screen on firmwares that will not let a third-party app own HOME
@@ -1920,6 +1921,7 @@ class HomeGuardService : AccessibilityService() {
         // Any key that is done: whatever it did to the volume (Control Center's slider) is in.
         // Deferred off onKeyEvent so AudioManager Binder IPC never delays InputDispatcher.
         if (event.action == KeyEvent.ACTION_UP) handler.post { if (!destroyed) volumeSeen = volumeNow() }
+        if (event.keyCode == KeyEvent.KEYCODE_TV_INPUT) return takeInputKey(event)
         if (event.keyCode != KeyEvent.KEYCODE_HOME && !isStrayHome(event)) return false
         if (takeCecHome(event)) return true
         // A profile's filterHomeAlways takes Home with Aerial the default too: Coocaa starts its own
@@ -1967,6 +1969,31 @@ class HomeGuardService : AccessibilityService() {
                 goHome()
                 closeSystemDialogs()
             }
+        }
+        return true
+    }
+
+    /** The page the input key's press went to, opened as it comes up; null when the key was left alone. */
+    private var inputKeyPage: Intent? = null
+
+    /**
+     * The remote's input key over Aerial, on Haier YunOS: the firmware gave it to nobody with Aerial
+     * in front (the stock launcher answers it with Haier's source page, where a second press shows
+     * the list of inputs), so it did nothing. Taken here, before the firmware, and that page opened
+     * (Haier HRA982_ALI7G_A, Amlogic, Android 9, issue #2041: the reporter's agent took the key in
+     * an accessibility filter and opened the page, the second press then showed the list). Only
+     * where that page is there for Aerial to start, and not in Kids or Elders mode, which switch
+     * only to the inputs they show.
+     */
+    private fun takeInputKey(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            inputKeyPage = if (aerialResumed && !Restricted.active) SystemProbe.haierSourcePage(this) else null
+            if (inputKeyPage != null) DiagLog.i("guard: input key taken over Aerial; opening Haier's source page")
+        }
+        val page = inputKeyPage ?: return false
+        if (event.action == KeyEvent.ACTION_UP) {
+            inputKeyPage = null
+            if (!event.isCanceled) handler.post { if (!destroyed) runCatching { startActivity(page) }.onFailure { Log.w(TAG, "source page: $it") } }
         }
         return true
     }
@@ -3236,6 +3263,16 @@ class HomeGuardService : AccessibilityService() {
             // Dangbei launcher preinstalled by Skyworth: Tianci's Home starts cos.launcher.Mac, the
             // screen shown is this one (7S72_G25, m7221, Android 8, issue #1297, the reporter's log).
             "com.cos.launcher" to listOf("com.dangbei.tvlauncher.IndexActivity"),
+            // JD's launcher on Coocaa's JD edition (3A202_K3 / 50K3JD01, Android 14): Home is
+            // ui.activity.TvEntryActivity, started by the system; JD's own process then starts
+            // MainActivity and its elder mode's ElderMainActivity 16-307 ms after the guard had
+            // brought Aerial back, and the guard took those for an app the viewer opened, so the
+            // elder home stayed until the next press (issue #2032, the reporter's timeline of
+            // five presses: three lost this way).
+            "com.jd.tvos.launcher" to listOf(
+                "com.jd.tvos.launcher.MainActivity",
+                "com.jd.tvos.launcher.ui.activity.elder.ElderMainActivity",
+            ),
         )
 
         /**
@@ -3476,6 +3513,7 @@ class HomeGuardService : AccessibilityService() {
             val now = SystemClock.uptimeMillis()
             allowStockUntil = now + STOCK_VISIT_MS
             allowStockFrom = now
+            allowedAway = !aerialResumed
             (context?.applicationContext ?: instance?.applicationContext)?.let {
                 visitContext = it
                 GuardSetup.noteStockVisit(it, SystemClock.elapsedRealtime() + STOCK_VISIT_MS)
@@ -3492,6 +3530,10 @@ class HomeGuardService : AccessibilityService() {
             allowStockUntil = SystemClock.uptimeMillis() + left
             DiagLog.i("guard: the stock launcher visit opened before Aerial was stopped still holds; leaving it in front")
         }
+
+        /** Whether the visit was allowed while Aerial's Home was not resumed; see onAerialResumed. */
+        @Volatile
+        private var allowedAway = false
 
         /** The visit has not begun yet while the stock launcher's own start is still on screen. */
         private fun visitStillOpening(): Boolean =
@@ -3519,7 +3561,17 @@ class HomeGuardService : AccessibilityService() {
             val s = instance ?: return
             // Back in Aerial: an installer opened from Control Center was left without updating.
             GuardSetup.installerJustClosed(s)
-            endStockVisit("Aerial back")
+            // Opened before Aerial's Home had resumed (the boot open runs from onCreate or
+            // onNewIntent): this resume is Aerial's own start, the stock launcher still to come over
+            // it. China Mobile TBx1-2e (Hi3798MV320, Android 9, issue #2023, the reporter's cold-boot
+            // log): 未来电视 opened, Aerial resumed 0.2-0.3 s later and ended the visit, and the guard
+            // then took 未来电视 for the stock launcher and brought Aerial back over it.
+            if (allowedAway && visitStillOpening()) {
+                DiagLog.i("guard: Aerial came up just after it opened the stock launcher; the visit holds")
+            } else {
+                endStockVisit("Aerial back")
+            }
+            allowedAway = false
             s.updateKeyFilter()
             if (SystemClock.uptimeMillis() - s.recentsWhenBackAt < 2_000) {
                 s.recentsWhenBackAt = Long.MIN_VALUE / 2

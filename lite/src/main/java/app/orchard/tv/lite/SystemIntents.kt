@@ -272,8 +272,18 @@ object SystemIntents {
     fun openSettingsPanel(context: Context): Boolean {
         val konka = Intent("com.konka.settings.action.SETTING_MAIN_VIEW")
             .setComponent(ComponentName("com.konka.tvsettings", "com.konka.service.SettingService"))
-        if (runCatching { context.packageManager.resolveService(konka, 0) }.getOrNull()?.serviceInfo?.exported != true) return false
-        return runCatching { context.startService(konka) }.getOrNull() != null
+        if (runCatching { context.packageManager.resolveService(konka, 0) }.getOrNull()?.serviceInfo?.exported == true) {
+            return runCatching { context.startService(konka) }.getOrNull() != null
+        }
+        // Haier's settings menu, a floating window its menusetting.ui app shows from a service; its
+        // RootActivity in settings() is the HDMI / no-signal page there (full app, Haier
+        // HRA982_ALI7G_A, Android 9, issue #2041). Not verified on Haier's Android 4.x.
+        val haier = Intent("com.haier.settings.intent.action.SettingsService")
+            .setComponent(ComponentName("com.haier.tv.menusetting.ui", "com.haier.tv.menusetting.ui.SettingsService"))
+            .putExtra("command", 0)
+        val info = runCatching { context.packageManager.resolveService(haier, 0) }.getOrNull()?.serviceInfo
+        if (info == null || !info.exported || info.permission != null) return false
+        return runCatching { if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(haier) else context.startService(haier) }.getOrNull() != null
     }
 
     /**
