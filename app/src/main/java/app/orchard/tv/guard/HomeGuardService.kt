@@ -3513,6 +3513,7 @@ class HomeGuardService : AccessibilityService() {
             val now = SystemClock.uptimeMillis()
             allowStockUntil = now + STOCK_VISIT_MS
             allowStockFrom = now
+            allowedAway = !aerialResumed
             (context?.applicationContext ?: instance?.applicationContext)?.let {
                 visitContext = it
                 GuardSetup.noteStockVisit(it, SystemClock.elapsedRealtime() + STOCK_VISIT_MS)
@@ -3529,6 +3530,10 @@ class HomeGuardService : AccessibilityService() {
             allowStockUntil = SystemClock.uptimeMillis() + left
             DiagLog.i("guard: the stock launcher visit opened before Aerial was stopped still holds; leaving it in front")
         }
+
+        /** Whether the visit was allowed while Aerial's Home was not resumed; see onAerialResumed. */
+        @Volatile
+        private var allowedAway = false
 
         /** The visit has not begun yet while the stock launcher's own start is still on screen. */
         private fun visitStillOpening(): Boolean =
@@ -3556,7 +3561,17 @@ class HomeGuardService : AccessibilityService() {
             val s = instance ?: return
             // Back in Aerial: an installer opened from Control Center was left without updating.
             GuardSetup.installerJustClosed(s)
-            endStockVisit("Aerial back")
+            // Opened before Aerial's Home had resumed (the boot open runs from onCreate or
+            // onNewIntent): this resume is Aerial's own start, the stock launcher still to come over
+            // it. China Mobile TBx1-2e (Hi3798MV320, Android 9, issue #2023, the reporter's cold-boot
+            // log): 未来电视 opened, Aerial resumed 0.2-0.3 s later and ended the visit, and the guard
+            // then took 未来电视 for the stock launcher and brought Aerial back over it.
+            if (allowedAway && visitStillOpening()) {
+                DiagLog.i("guard: Aerial came up just after it opened the stock launcher; the visit holds")
+            } else {
+                endStockVisit("Aerial back")
+            }
+            allowedAway = false
             s.updateKeyFilter()
             if (SystemClock.uptimeMillis() - s.recentsWhenBackAt < 2_000) {
                 s.recentsWhenBackAt = Long.MIN_VALUE / 2
