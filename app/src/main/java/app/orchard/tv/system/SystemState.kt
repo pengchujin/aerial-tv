@@ -1040,15 +1040,22 @@ object SystemProbe {
      */
     fun tclInputPanel(context: Context): Intent? {
         val pm = context.packageManager
-        val intent = if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
-            Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
+        if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
+            return Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
                 .putExtra("TvStatusBar_Type", "Source")
                 .putExtra("TvStatusBar_StartFrom", "input")
-        } else {
-            Intent("com.tcl.insrc.SHOW_WINDOW").setPackage("com.tcl.settings")
+                .takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
         }
-        return intent.takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
+        // TCL 65C715 (RT51, Realtek RTD2851, Android 11) keeps the service in its TV app instead
+        // (com.tcl.sourcemenu.insrc.ShowWindowService); missed, the key opened both panels at once
+        // (issue #2047, the reporter's pm query-services). After TCL settings, so no TV that found
+        // it there changes.
+        return TCL_INPUT_PANEL_PACKAGES.asSequence()
+            .map { Intent("com.tcl.insrc.SHOW_WINDOW").setPackage(it) }
+            .firstOrNull { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
     }
+
+    private val TCL_INPUT_PANEL_PACKAGES = listOf("com.tcl.settings", "com.tcl.tv")
 
     /**
      * TCL's source manager on older Amlogic boards (TCL 55L2, "AOSP on p34a5", Android 5.1.1): the
