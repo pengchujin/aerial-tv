@@ -64,7 +64,15 @@ internal class LegacyAerialDataSource(private val connect: (URL) -> HttpsURLConn
                 if (!validPartial && (status != HttpURLConnection.HTTP_OK || dataSpec.position != 0L)) {
                     throw IOException("Unexpected response to Apple aerial request: HTTP $status ($range)")
                 }
-                val length = HttpUtil.getContentLength(request.getHeaderField("Content-Length"), range)
+                // A 206 may cover only part of the requested span. CacheDataSource treats the
+                // length of an open-ended read (and an early end of input) as the film's end.
+                // Count to the known end so read() reports an incomplete transfer on a short body.
+                val length = if (validPartial && documentSize != C.LENGTH_UNSET.toLong()) {
+                    if (documentSize <= dataSpec.position) throw IOException("Invalid Apple aerial range: $range")
+                    documentSize - dataSpec.position
+                } else {
+                    HttpUtil.getContentLength(request.getHeaderField("Content-Length"), range)
+                }
                 remaining = when {
                     dataSpec.length == C.LENGTH_UNSET.toLong() -> length
                     length == C.LENGTH_UNSET.toLong() -> dataSpec.length

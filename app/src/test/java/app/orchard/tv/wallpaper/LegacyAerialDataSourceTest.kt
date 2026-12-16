@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import java.io.ByteArrayInputStream
+import java.io.EOFException
 import java.io.IOException
 import java.net.URL
 import java.security.cert.Certificate
@@ -34,6 +35,54 @@ class LegacyAerialDataSourceTest {
         assertEquals(C.RESULT_END_OF_INPUT, source.read(buffer, 0, buffer.size))
         source.close()
         assertTrue(connection.disconnected)
+    }
+
+    @Test fun shortRangeDoesNotMarkTheFilmAsFinished() {
+        val first = FilmConnection(206, mapOf("Content-Range" to "bytes 7-9/12"), byteArrayOf(7, 8, 9))
+        val tail = FilmConnection(206, mapOf("Content-Range" to "bytes 10-11/12"), byteArrayOf(10, 11))
+        val source = LegacyAerialDataSource { if (first.disconnected) tail else first }
+        val spec = DataSpec.Builder().setUri(Uri.parse(FILM)).setPosition(7).build()
+        val buffer = ByteArray(5)
+
+        assertEquals(5L, source.open(spec))
+        assertEquals("bytes=7-", first.getRequestProperty("Range"))
+        assertEquals(3, source.read(buffer, 0, 5))
+        assertThrows(EOFException::class.java) { source.read(buffer, 3, 2) }
+        source.close()
+
+        assertEquals(2L, source.open(spec.subrange(3)))
+        assertEquals("bytes=10-", tail.getRequestProperty("Range"))
+        assertEquals(2, source.read(buffer, 3, 2))
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(buffer, 0, 1))
+        assertArrayEquals(byteArrayOf(7, 8, 9, 10, 11), buffer)
+        source.close()
+    }
+
+    @Test fun boundedReadCanEndEarlyOnlyAtTheEndOfTheFilm() {
+        val spec = DataSpec.Builder().setUri(Uri.parse(FILM)).setPosition(7).setLength(5).build()
+        val buffer = ByteArray(5)
+        for (size in listOf(10, 30)) {
+            val source = LegacyAerialDataSource {
+                FilmConnection(206, mapOf("Content-Range" to "bytes 7-9/$size"), byteArrayOf(7, 8, 9))
+            }
+            source.open(spec)
+            assertEquals(3, source.read(buffer, 0, 5))
+            if (size == 10) assertEquals(C.RESULT_END_OF_INPUT, source.read(buffer, 3, 2))
+            else assertThrows(EOFException::class.java) { source.read(buffer, 3, 2) }
+            source.close()
+        }
+    }
+
+    @Test fun seekToEndAcceptsAnEmpty416ButNotAnImpossiblePartialRange() {
+        val spec = DataSpec.Builder().setUri(Uri.parse(FILM)).setPosition(10).build()
+        val end = LegacyAerialDataSource { FilmConnection(416, mapOf("Content-Range" to "bytes */10")) }
+        assertEquals(0L, end.open(spec))
+        assertEquals(C.RESULT_END_OF_INPUT, end.read(ByteArray(1), 0, 1))
+        end.close()
+
+        val invalid = FilmConnection(206, mapOf("Content-Range" to "bytes 10-10/10"), byteArrayOf(10))
+        assertThrows(IOException::class.java) { LegacyAerialDataSource { invalid }.open(spec) }
+        assertTrue(invalid.disconnected)
     }
 
     @Test fun doesNotFollowRedirectsOrUseOtherHosts() {
