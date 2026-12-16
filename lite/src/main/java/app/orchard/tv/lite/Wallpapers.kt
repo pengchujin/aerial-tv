@@ -321,11 +321,13 @@ object Wallpapers {
             while (longest / (sample * 2) >= 2560) sample *= 2
             val decoded = BitmapFactory.decodeFile(tmp.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
             val bmp = Images.upright(decoded, orientation)
-            val name = System.currentTimeMillis().toString(36)
-            FileOutputStream(File(photoDir, "$name.jpg")).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            bmp.recycle()
-            synchronized(thumbs) { thumbs.remove(ROTATE_PHOTOS) }
-            "photo:$name"
+            val id = try {
+                storePhoto(photoDir, tmp) { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            } finally {
+                bmp.recycle()
+            }
+            if (id != null) synchronized(thumbs) { thumbs.remove(ROTATE_PHOTOS) }
+            id
         } finally {
             tmp.delete()
         }
