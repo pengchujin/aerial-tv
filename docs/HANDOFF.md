@@ -2,6 +2,25 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-16 巡检，未发版）
+
+- 全量巡检：归类在 `local/triage/2026-12-16-full.md`，回复 `replies-2026-12-16.py` 和 `replies-2026-12-16b.py`（48 条已发，`posted-2026-12-16.txt`）。关了 32 个：确认修好或重复、固件问题、原则问题（#1980 #2011 #2048 #2042 #2046 #2050 #1978 #2020），以及 24 个最后是维护者回复、十天没消息的（#516 #567 #650 #670 #722 #921 #937 #1004 #1007 #1050 #1067 #1201 #1461 #1516 #1522 #1561 #1575 #1579 #1599 #1623 #1672 #1678 #1682 #1728）。下面这些虽然也很久没消息，但留着：#21 #32 #35 #97 #147 #195 #1081 #1518 #1546 #1600 #1786 #1874（等户主定，或者有我们答应过的事）。#2043 #2044 加 enhancement。在等用户补信息：#2040 #2017 #2021 #1956 #2051 #2034。收尾时又拉了一遍（`raw-2026-12-16b`），新的 #2051 和 #2034 的新回复都已回复。
+- **合入 PR**：#2049（天气：按省份找「市北区」这类以「市」开头的地名，6e3371c）。
+- **自己的改动**（每个一个提交）：
+  - #2041 海尔 HRA982_ALI7G_A（6cd4985）：「设置」调出 `com.haier.tv.menusetting.ui/.SettingsService`（command 0，就是长按菜单键出来的悬浮菜单），只在服务导出、可用、权限拿得到时用，调不起来退回原来的页面。guard 版在 Aerial 前台时接住 `KEYCODE_TV_INPUT`，打开海尔信号源页 `RootActivity`（`SystemProbe.haierSourcePage`）。`haierRoute` 加 `NEW_TASK | CLEAR_TASK`，信号源页已经开着时参数不再被丢掉。Lite 的 `openSettingsPanel` 也会调这个服务。测试：`HaierSettingsTest`。参考了一份同型号的豆包排查记录，那份记录装了第三方「设置桥」，我们没用。
+  - #2047 TCL：没有 systemui 的信号源特性时，`com.tcl.insrc.SHOW_WINDOW` 在 `com.tcl.settings` 和 `com.tcl.tv` 两个包里都找（ec04b04，`TclInputPanelTest`）。
+  - #1822 极米：`/vendor/etc/xgimiconfig/feature_<product>.ini` 里有 `hide_lumens_performance=true` 就不显示亮度条（c58beca，`XgimiLumensTest`）。
+  - #2032 京东桌面的 `MainActivity` 和长辈模式 `ElderMainActivity` 加进 `HOME_SCREENS_BEHIND_TRAMPOLINES`（321c2c7）。
+  - #2045 安卓 6 上进 App 时取不到帧：先停播放器，再在 App 里软解当前位置的关键帧（65551b0）。以前 3 秒内回来，影片会从旧画面的位置重放。
+  - #2023 开机打开的 App 也是桌面（未来电视）时：在 Aerial 还没 resume 时放行的原桌面，2 秒内紧接着的那次 resume 不再结束放行（dd15f29）。冷启动时就是这次 resume 让守护把 Aerial 拉了回来。
+  - README：TCL Smart TV Pro（T966D5）✅（#2050）。机型笔记：haier.md、xgimi-xk03u-android8.md、skyworth-coocaa.md。
+- **验证**：standard 单测和 Lite 单测全过，三个 release 包能编译，Lite lint 通过（#2023 那次提交之后又跑了一遍 standard 单测）。
+  - 小米 MFTR0：pm session 装 standard + 31.dm，状态 `speed-profile / install-dm`。selftest：守护正常，从设置 0.3 s 回 Aerial，8 个信号源。按返回进屏保、按上键退出，录屏逐帧看过：亮度最低 42，没有黑帧。
+  - TCL MT5879：`tcast-push.py` 推 guard 包（versionCode 仍是 190），截图看过焦点在「同意」才确定，然后 compile speed。两个 walleve 服务和 AerialDream 都还在。selftest：守护正常，从浏览器 0.4 s 回 Aerial，7 个信号源。在首页按信号源键，只出 TCL 自己的面板，Aerial 的信号源页没有一起打开。屏保录屏亮度最低 149，没有黑帧。
+- **没在真机上验证的**：#2041（没有海尔）、#2047（没有 RT51）、#1822、#2032、#2023、#2045。#2045 想在 aerial21 模拟器（安卓 5.0）上试，但模拟器解不了影片（1080p 也是 `ERROR_CODE_DECODING_FAILED`），没试成。
+- **环境**：Homebrew 的 adb（37.0.0）起不来服务；SDK 的 adb（`~/Library/Android/sdk/platform-tools`）的服务大约 1 秒后自己退出，要加 `ADB_MDNS=0` 才能一直跑。`install-multiple` 在 MFTR0 上报 `failed to finalize session`，改用 `pm install-create / install-write / install-commit` 装上了。
+- **下次发版**：versionCode ≥ 191，Lite 改了（海尔设置菜单），≥ 54。两台现在装的是 main 的 release 包，versionCode 都是 190。
+
 ## 现状（2026-12-15 2.31 发版）
 
 - **2.31（versionCode 190），附带 Aerial Lite 1.51（53，未改动），2026-12-15 发布**（[v2.31](https://github.com/pengchujin/aerial-tv/releases/tag/v2.31)）：clean 编译，三个包签名 e089…6685，standard 与 Lite 单元测试全过（新增 `FrameReaderTest`、`PlateTintedTest`、`KeepAdbSkippedTest`）。

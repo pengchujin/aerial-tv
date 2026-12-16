@@ -353,7 +353,7 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 
 `GuardSetup.ensureEnabled` 在确认户主已授予 `WRITE_SECURE_SETTINGS` 后，也会清除 Aerial 自己的 `BootReceiver` 禁用覆盖（不是修改别人的组件）。组件覆盖会跨 APK 更新保留；Android 8 的 ADB shell 不能改普通应用的单个组件，由应用自己恢复。恢复过程进 `DiagLog`；`adb shell dumpsys activity service app.orchard.tv/.guard.RevivalListener` 也打印重试状态和内存诊断，避免只能在首页已经打开后才能取日志。
 
-`allowStockLauncher`：用户从网格里主动打开原桌面时，1 小时内不拦截。这个放行记在 `HomeGuardService` 的 companion 里（进程级），守护被系统重新绑定也不丢；进程被杀也不丢：同时写进 prefs（`GuardSetup.noteStockVisit`，带 boot id，commit），守护在新进程绑定时 `restoreStockVisit` 接着放行，Aerial 回前台（`onAerialResumed(context)`）或放行结束时删掉（海尔 WATERFALL_T962 的原桌面是酷喵，固件反复杀 Aerial，#1491）；每种结束放行的情况（回到 Aerial、在 App 里按主页键、打开别的 App、开机暂留结束）都写 DiagLog，原桌面被拉回时也写一行（#971 #1055：小米安卓 9 上磁贴打开的 PatchWall 0.3–5 秒后被拉回，日志里看不出放行是怎么没的）。撞上 `HOME_STATE` 这类权限时，不管守护在不在都退到同一页的 `.MainActivity`（`StandIn`，Lite 同步）。
+`allowStockLauncher`：用户从网格里主动打开原桌面时，1 小时内不拦截。这个放行记在 `HomeGuardService` 的 companion 里（进程级），守护被系统重新绑定也不丢；进程被杀也不丢：同时写进 prefs（`GuardSetup.noteStockVisit`，带 boot id，commit），守护在新进程绑定时 `restoreStockVisit` 接着放行，Aerial 回前台（`onAerialResumed(context)`）或放行结束时删掉（海尔 WATERFALL_T962 的原桌面是酷喵，固件反复杀 Aerial，#1491）；Aerial 还没 resume 时放行的（开机打开的 App 本身也是桌面，`openBootSource` 在 onCreate / onNewIntent 里调），2 秒内紧接着的那次 resume 是 Aerial 自己起来，不算回到 Aerial（`allowedAway`，#2023 移动 TBx1-2e 冷启动）；每种结束放行的情况（回到 Aerial、在 App 里按主页键、打开别的 App、开机暂留结束）都写 DiagLog，原桌面被拉回时也写一行（#971 #1055：小米安卓 9 上磁贴打开的 PatchWall 0.3–5 秒后被拉回，日志里看不出放行是怎么没的）。撞上 `HOME_STATE` 这类权限时，不管守护在不在都退到同一页的 `.MainActivity`（`StandIn`，Lite 同步）。
 
 `BootReceiver`：守护没在运行时自己打开 Aerial；但 Aerial 上一次是因为它自己打开了 App 而退到后面（`MainActivity.leftForAnApp`），就不动。小米 ANTL0（安卓 5.1.1）开机 3 分钟后才发 BOOT_COMPLETED，原来会把 Aerial 盖到用户刚打开的视频上（#1024）。
 
