@@ -609,6 +609,9 @@ class Personalize(
                 listOf(true to R.string.st_on, false to R.string.st_off), LiteSettings.screensaverClock) { LiteSettings.chooseScreensaverClock(it) }
             if (mode == ScreensaverMode.Aerial || mode == ScreensaverMode.Photos) choices(R.string.ss_show_caption, string(R.string.ss_show_caption_hint),
                 listOf(true to R.string.st_on, false to R.string.st_off), LiteSettings.screensaverCaption) { LiteSettings.chooseScreensaverCaption(it) }
+            if (mode == ScreensaverMode.Photos) choices(R.string.ss_photo_interval, string(R.string.ss_photo_interval_hint),
+                LiteSettings.SCREENSAVER_PHOTO_SECONDS.map { it to context.getString(R.string.ss_seconds, it) },
+                LiteSettings.screensaverPhotoSeconds) { LiteSettings.chooseScreensaverPhotoSeconds(it) }
             choices(R.string.ss_delay, null, LiteSettings.screensaverChoices.map { it to if (it == LiteSettings.NEVER) string(R.string.ss_never) else context.getString(R.string.ss_minutes, it) },
                 LiteSettings.screensaverMinutes) { LiteSettings.chooseScreensaverMinutes(it) }
             choices(R.string.ss_back, string(R.string.ss_back_choice_hint), listOf(true to R.string.ss_back_on, false to R.string.ss_back_off),

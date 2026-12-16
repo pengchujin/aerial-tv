@@ -109,6 +109,9 @@
     <string name="ss_start">Start Now</string>
     <string name="ss_delay">Start after</string>
     <string name="ss_minutes">%d min</string>
+    <string name="ss_photo_interval">Photo Interval</string>
+    <string name="ss_photo_interval_hint">How long each picture stays on screen in the photo screensaver.</string>
+    <string name="ss_seconds">%d s</string>
     <string name="ss_never">Never</string>
     <string name="ss_delay_system">Follows the TV</string>
     <string name="ss_delay_system_off">Follows the TV · off</string>

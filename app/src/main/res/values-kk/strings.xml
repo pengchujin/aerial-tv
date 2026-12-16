@@ -101,6 +101,9 @@
     <string name="ss_start">Қазір бастау</string>
     <string name="ss_delay">Бастау уақыты</string>
     <string name="ss_minutes">%d мин</string>
+    <string name="ss_photo_interval">Фото аралығы</string>
+    <string name="ss_photo_interval_hint">Экран қорғауышта әр фото қанша уақыт көрсетіледі.</string>
+    <string name="ss_seconds">%d с</string>
     <string name="ss_never">Ешқашан</string>
     <string name="ss_delay_system">Жүйе бойынша</string>
     <string name="ss_delay_system_off">Жүйе бойынша · өшірулі</string>

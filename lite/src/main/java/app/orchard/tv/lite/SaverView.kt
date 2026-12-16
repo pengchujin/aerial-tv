@@ -244,7 +244,7 @@ class SaverView(context: Context, mode: ScreensaverMode, private val proxy: Film
                     f.alpha = 1f
                     back?.alpha = 0f
                 }
-                handler.postDelayed(::nextPhoto, PHOTO_MS)
+                handler.postDelayed(::nextPhoto, LiteSettings.screensaverPhotoSeconds * 1000L)
             }
         }
     }
@@ -302,6 +302,5 @@ class SaverView(context: Context, mode: ScreensaverMode, private val proxy: Film
 
     private companion object {
         const val STALL_MS = 20_000L
-        const val PHOTO_MS = 18_000L
     }
 }

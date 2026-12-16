@@ -72,6 +72,11 @@ object LiteSettings {
     var photoMinutes = DAY_MINUTES; private set
     const val DAY_MINUTES = 1440
     val PHOTO_MINUTES = listOf(DAY_MINUTES, 60, 15, 5, 1)
+
+    /** Photo screensaver slide duration in seconds, as the full app's (18 s was the fixed timing). */
+    val SCREENSAVER_PHOTO_SECONDS = listOf(5, 10, 18, 30, 60)
+    private const val DEFAULT_SCREENSAVER_PHOTO_SECONDS = 18
+    var screensaverPhotoSeconds = DEFAULT_SCREENSAVER_PHOTO_SECONDS; private set
     var showWeather = true; private set
     var screensaverClock = true; private set
     var screensaverCaption = true; private set
@@ -106,6 +111,8 @@ object LiteSettings {
         clockHours = ClockHours.of(prefs.getString("clock_hours", null))
         homeLocked = prefs.getBoolean("home_locked", false)
         photoMinutes = prefs.getInt("photo_minutes", DAY_MINUTES).takeIf { it in PHOTO_MINUTES } ?: DAY_MINUTES
+        screensaverPhotoSeconds = prefs.getInt("screensaver_photo_seconds", DEFAULT_SCREENSAVER_PHOTO_SECONDS)
+            .takeIf { it in SCREENSAVER_PHOTO_SECONDS } ?: DEFAULT_SCREENSAVER_PHOTO_SECONDS
         showWeather = prefs.getBoolean("show_weather", true)
         screensaverClock = prefs.getBoolean("screensaver_clock", true)
         screensaverCaption = prefs.getBoolean("screensaver_caption", true)
@@ -133,6 +140,7 @@ object LiteSettings {
     fun chooseClockRight(v: Boolean) { clockRight = v; put { putBoolean("clock_right", v) } }
     fun chooseLargeClock(v: Boolean) { largeClock = v; put { putBoolean("large_clock", v) } }
     fun choosePhotoMinutes(v: Int) { if (v in PHOTO_MINUTES) { photoMinutes = v; put { putInt("photo_minutes", v) } } }
+    fun chooseScreensaverPhotoSeconds(v: Int) { if (v in SCREENSAVER_PHOTO_SECONDS) { screensaverPhotoSeconds = v; put { putInt("screensaver_photo_seconds", v) } } }
     fun chooseHomeLocked(v: Boolean) { homeLocked = v; put { putBoolean("home_locked", v) } }
     fun chooseClockHours(v: ClockHours) { clockHours = v; put { putString("clock_hours", v.key) } }
     fun chooseShowWeather(v: Boolean) { showWeather = v; put { putBoolean("show_weather", v) } }

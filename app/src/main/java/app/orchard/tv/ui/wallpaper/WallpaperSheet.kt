@@ -375,6 +375,11 @@ fun WallpaperSheet(
                         listOf(true to R.string.st_on, false to R.string.st_off),
                         AerialSettings.screensaverCaption, AerialSettings::chooseScreensaverCaption,
                     )
+                    if (Wallpapers.screensaver == ScreensaverMode.Photos) Choices(
+                        R.string.ss_photo_interval, stringResource(R.string.ss_photo_interval_hint), note,
+                        AerialSettings.SCREENSAVER_PHOTO_SECONDS.map { it to stringResource(R.string.ss_seconds, it) },
+                        AerialSettings.screensaverPhotoSeconds, AerialSettings::chooseScreensaverPhotoSeconds,
+                    )
                     // The firmware's screensaver starts on the firmware's timer: Aerial's delay
                     // did nothing there, and Xiaomi's 1 minute came before the 5 chosen (issue #675).
                     if (Wallpapers.screensaver == ScreensaverMode.System) SettingRow(R.string.ss_delay, null, note) {
