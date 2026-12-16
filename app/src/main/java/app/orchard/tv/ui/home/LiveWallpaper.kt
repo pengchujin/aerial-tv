@@ -404,8 +404,23 @@ fun LiveWallpaper(
             // The picture as it was, of an earlier moment, rather than black; it catches up behind
             // the app (LaunchedEffect(keep)).
             DiagLog.i("wallpaper film: no frame in time to leave on")
-            if (fileFramesShut(context)) pictureStale = true
             cover.snapTo(0f)
+            if (fileFramesShut(context)) {
+                pictureStale = true
+                // Where the file is not read here and nothing copies the film (Android 6, Amlogic),
+                // that catch-up comes 3 s into the app; back sooner, the film went on from the
+                // picture's moment, and back sooner each time it replayed the same seconds from the
+                // same picture, which looked frozen (Mi TV 4A MiTV4-ANSM0, Android 6.0.1, issue
+                // #2045: 217586 ms on every return). The key frame decoded in the app now, the
+                // video decoder let go first, as an app may need it (issue #2011).
+                p.stop()
+                val key = withTimeoutOrNull(LEAVE_FRAME_MS) { reader.keyFrameInApp(film, at, Wallpapers.screenW, Wallpapers.screenH) }
+                if (key != null && player === p) {
+                    Wallpapers.useLiveFrame(key, film, at)
+                    pictureStale = false
+                    DiagLog.i("wallpaper left on its key frame, decoded in the app, in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                }
+            }
             return
         }
         // Shown, then the decoder goes; kept and frosted after (1.4 s on MiTV-MFTR0).
