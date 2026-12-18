@@ -89,6 +89,9 @@
         <!-- TCL MT9655's picture interface (TvBacklightManager, see Brightness.kt TclPq); optional,
              so TVs without it install as before (#656). -->
         <uses-library android:name="com.tcl.tv.display" android:required="false" />
+        <!-- Amlogic's TvControlManager (DroidlogicTvControl), tried from ADB on Haier tl1 (#1786);
+             optional too. -->
+        <uses-library android:name="droidlogic.tv.software.core" android:required="false" />
 
         <!-- The HOME intent filter is added by the "standard" flavor (src/standard).
              Not in recent apps: where the firmware keeps Home for itself, Aerial's task is a standard

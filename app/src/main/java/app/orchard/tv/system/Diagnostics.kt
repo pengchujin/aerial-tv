@@ -170,6 +170,8 @@ object Diagnostics {
         if (Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) {
             appendLine("  hdmiN_order: " + (1..4).joinToString(" ") { "$it=${SystemProbe.xiaomiHdmiOrder(it)}" })
         }
+        // Only whether it loads: asking it connects to the TV's HAL (ConfigReceiver droidlogic_probe).
+        if (DroidlogicTvControl.present()) appendLine("  droidlogic TvControlManager on the class path")
         appendLine("```")
 
         // What a maintainer copies into devices.json, as it is on this TV.
