@@ -173,10 +173,15 @@ fun LiveWallpaper(
     live: LiveFilm,
 ) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     // Frames are reaching the screen: the first one has been drawn and the film is not stopped.
     var showing by remember { mutableStateOf(false) }
+    // The player's video decoder, and whether it has put out a frame since it was set up
+    // (settleDecoder).
+    var decoderName by remember { mutableStateOf<String?>(null) }
+    var decoderHasFrame by remember { mutableStateOf(false) }
     val reader = remember { FilmFrames.load(context); FrameReader(context) }
     // Plays as soon as Home shows it, and keys do not stop it (Wallpapers.keepsMoving).
     val play = moving || hold
@@ -213,7 +218,36 @@ fun LiveWallpaper(
         live.film = null
         live.stopped = false
         showing = false
+        decoderName = null
+        decoderHasFrame = false
         Wallpapers.dropFilmFrost()
+    }
+
+    /**
+     * Before the player is let go into an app: MStar's own video decoders (OMX.MS.*) let go before
+     * their first frame leaked the TV's only main video stream in the kernel, and every app's
+     * video stayed buffering until the TV was restarted (Hisense Vidda, MT9669 / m7642, Android 9,
+     * issue #2056: the reporter's media.resource_manager shows Aerial's codec removed 4 s after
+     * the cold start, before any frame, and the player opened 15 s later still refused with
+     * "Not Support Multi Main Stream"; let go after 377 frames, the same app played). The paused
+     * player still draws that first frame, so it is let go once it has, or after
+     * MSTAR_FIRST_FRAME_MS. Only these decoders: elsewhere the app's own decoder comes first.
+     */
+    fun decoderSetUp(name: String) {
+        decoderName = name
+        decoderHasFrame = false
+    }
+
+    fun decoderUnsettled(): Boolean = player != null && !decoderHasFrame && decoderName?.startsWith("OMX.MS.") == true
+
+    suspend fun settleDecoder() {
+        val p = player ?: return
+        if (!decoderUnsettled()) return
+        val name = decoderName
+        p.playWhenReady = false
+        val started = android.os.SystemClock.elapsedRealtime()
+        val drawn = withTimeoutOrNull(MSTAR_FIRST_FRAME_MS) { snapshotFlow { decoderHasFrame || player !== p }.first { it } } != null
+        DiagLog.i("wallpaper film: $name let go ${if (drawn) "after its first frame" else "with no frame"}, held ${android.os.SystemClock.elapsedRealtime() - started} ms")
     }
 
     fun open(): ExoPlayer {
@@ -231,8 +265,21 @@ fun LiveWallpaper(
             // (Media3's default, only where the change is seamless), TCL MT5879 went from 60 to
             // 120 Hz for a 29.97 fps film, and every frame of Home had 8.3 ms instead of 16.7.
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            decoderName = null
+            decoderHasFrame = false
+            addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                    decoderName: String,
+                    initializedTimestampMs: Long,
+                    initializationDurationMs: Long,
+                ) {
+                    decoderSetUp(decoderName)
+                }
+            })
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
+                    decoderHasFrame = true
                     rendered = true
                     live.moved = true
                     showing = isPlaying
@@ -476,7 +523,15 @@ fun LiveWallpaper(
     val stops = rememberStops {
         if (player == null) return@rememberStops false
         DiagLog.i("wallpaper film lets go as Aerial stops")
-        release()
+        // Held for its first frame (settleDecoder), it goes only if Aerial has not come back since.
+        if (decoderUnsettled()) {
+            scope.launch {
+                settleDecoder()
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) release()
+            }
+        } else {
+            release()
+        }
         scope.launch { cover.snapTo(0f) }
         true
     }
@@ -518,6 +573,7 @@ fun LiveWallpaper(
                 // that frame becomes the picture first, within LEAVE_FRAME_MS: the decoder is held,
                 // paused, that much longer. Not into a screensaver of its own, which needs it at once.
                 if (cover.value > 0f && !otherFormatNow && !AerialStart.running) leaveOnPicture(p)
+                settleDecoder()
                 release()
                 return@LaunchedEffect
             }
@@ -619,7 +675,10 @@ fun LiveWallpaper(
     // A stopped player still holds its decoder, and some TVs have only one video path: on Xiaomi
     // MiTV-MFTR0 the screensaver's decoder lost its resources and its films failed while it was held.
     LaunchedEffect(keep) {
-        if (!keep && !play && player != null && cover.value == 0f) release()
+        if (!keep && !play && player != null && cover.value == 0f) {
+            settleDecoder()
+            release()
+        }
         if (!keep && otherFormatNow) {
             fresh = true
             blackForFilm = true
@@ -815,6 +874,13 @@ private const val SAVER_COVERS_MS = 1_400L
  * to become the picture: the key frame took 0.96-1.44 s with Xiaomi's settings opening (MiTV-MFTR0).
  */
 internal const val LEAVE_FRAME_MS = 2_500L
+
+/**
+ * How long a player whose MStar decoder has no frame yet is held, paused, before it is let go
+ * anyway (LiveWallpaper.settleDecoder). The reporter's first frames came 2-4 s after the start,
+ * the film read from Apple (issue #2056).
+ */
+private const val MSTAR_FIRST_FRAME_MS = 5_000L
 
 /**
  * Under a screensaver in another format (saverPictures): how often a picture of its film is made,
