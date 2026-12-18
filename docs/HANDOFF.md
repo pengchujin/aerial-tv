@@ -2,6 +2,21 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-18 巡检，未发版）
+
+- 全量巡检：归类在 `local/triage/2026-12-18-full.md`，回复 `replies-2026-12-18.py`（27 条已发，`posted-2026-12-18.txt`）。关了 11 个：#2057（和 #2058 同一台）以及 10 个最后是维护者、12 天没消息的（#1618 #1712 #1888 #1897 #1904 #1908 #1909 #1914 #1917 #1918）。#1956 12-16 那条「主页键来自 HDMI-CEC」的说法错了，已在原评论后加更正，并重新回复（`oneTouchPlay` 是系统处理主页键时顺带发的）。#2023 用户确认修好，又提了新建议，所以加 enhancement 留着。在等用户补信息：#2058 #2059 #2034 #1880 #1956 #1823。收尾时又拉了一遍（`raw-2026-12-18b`），没有新的 issue；最后是用户发言的 41 条都是前几轮定过的（功能轮次、等户主定）。
+- **合入 PR**：#2052（安卓 5/6 航拍：206 响应的长度按文档总长算，df4f773）、#2053（手机上传照片时等写入成功再放进相册，同一毫秒顺延文件名，App 和 Lite 共用 `PhotoUpload.kt`，a4a5a02）。
+- **自己的改动**（每个一个提交，已推送到 main）：
+  - #2045 安卓 6 小米进 App 时，在 App 里解出的关键帧被丢掉（3514b51）：解码要 871 ms，这期间 App 盖住首页，`LaunchedEffect(keep)` 把播放器释放了，`player === p` 不成立。改成播放器只是被释放（`player == null`）时也用这一帧。另一点（自备视频回来从头放）是 #2011 之后有意这样做，只做了解释。
+  - #2056 海信 Vidda MT9669：MStar 的 `OMX.MS.*` 解码器在出第一帧之前被释放，唯一的 `Stream_0` 会泄漏，直到重启（报告人的 media.resource_manager 时间线）。现在解码器名字以 `OMX.MS.` 开头、还没出第一帧时，三条释放路径（进 App、`ON_STOP`、被盖住）都先暂停，等第一帧再放手，最多等 `MSTAR_FIRST_FRAME_MS` 5 秒（efd3a5d）。日志 `wallpaper film: … let go after its first frame, held N ms`。
+  - #2021 创维 6S58_K6S：有 `com.mstar.android.jar` 但没有 `mstar.TvManager` 服务，`TvManager.getInstance()` 会等 16 秒。现在先看 `ServiceManager.listServices()` 里有没有 tvmanager，没有就跳过（acc0cdf，Lite 共用）。
+  - #1786 海尔 tl1（Amlogic）：新加 `DroidlogicTvControl`，manifest 里可选声明 `droidlogic.tv.software.core`，`ConfigReceiver --ez droidlogic_probe true` / `--es droidlogic_source HDMI2` 从 ADB 调 `TvControlManager`，诊断 Inputs 段写明这个类在不在（f4b3cfd）。磁贴没改，等报告人测出结果再说。
+- **验证**：standard 单测和 Lite 单测全过（410 个，含两个 PR 新加的），Lite lint 通过，release 编译通过。
+  - 小米 MFTR0：装测试包 192（2.32-test）+ 31.dm，状态 `speed-profile / install-dm`。selftest：守护正常，从设置 0.4 s 回 Aerial，8 个信号源。#2045：`film_in_app true` 走安卓 6 那条路，打开设置和 AIDA64，帧在 `onStop` 之后才解出来，照样用上，回首页从离开的位置接着放；测完 `film_in_app default` 恢复。壁纸本来就是 `aerial:live`，没改。屏保接力录屏，没有黑帧，退出后焦点回到 Aerial。`droidlogic_probe` 回复 not on the class path（MTK，本该如此）。`logcat -b crash` 里没有 Aerial。
+  - **小米上现在装的是测试包 192**。
+- **没在真机上验证的**：#2056（手上没有 MStar 解码器的电视）、#2021、#1786、PR #2052（安卓 5/6）、PR #2053（没在电视上实际上传照片）。TCL MT5879 这次连不上（ping 不通，应该是关机了），TCL 上什么都没回归。
+- **下次发版 versionCode ≥ 193**（小米装了 192 测试包），Lite ≥ 55（Lite 共用 #2021 和 #2053 的改动，要一起加）。
+
 ## 现状（2026-12-16 2.32 发版）
 
 - **2.32（versionCode 191）+ Aerial Lite 1.52（54），2026-12-16 发布**（[v2.32](https://github.com/pengchujin/aerial-tv/releases/tag/v2.32)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard 和 Lite 单测全过。

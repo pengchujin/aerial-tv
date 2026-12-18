@@ -30,3 +30,8 @@ TvInputManager 没有 HDMI。遥控器切到 HDMI 后前台是 `com.haier.tv.men
 - **信号源键**：Aerial 在前台时按了没有任何反应。原桌面靠自己响应这个键打开 RootActivity，再按一次翻到「信号源切换」列表（模拟电视 / 数字电视 / 视频 / HDMI-1 / HDMI-2）。RootActivity 没有参数能直接开在列表上（报告人试了 10 组 extras），列表的标题也点不动。main 上（未发版）：守护在 Aerial 前台时接住这个键，打开 RootActivity（`HomeGuardService.takeInputKey`）。
 - **HDMI 磁贴都进 HDMI1**：RootActivity 常驻后台，`am start` 只回「its current task has been brought to the front」，`sourceid` 被丢掉。main 上 `haierRoute` 加了 `FLAG_ACTIVITY_CLEAR_TASK`，每次新起一个。
 - 以上三处都没有在真机上验证（我们没有海尔）。
+
+## 海尔 HRA962（tl1，Amlogic，安卓 9，#1786，报告人实测）
+
+- 2.32 起信号源键和「设置」正常，但 HDMI 磁贴仍然只会重新进当前的输入：这一版的海尔信号源页不看我们传的参数。
+- 系统里有 Amlogic 的 `com.droidlogic.app.tv.TvControlManager`（共享库 `droidlogic.tv.software.core`）。main 上（未发版）Aerial 可选声明了这个库，从 ADB 能试：`ConfigReceiver --ez droidlogic_probe true` 列出输入和 `SourceInput` 的取值，`--es droidlogic_source HDMI2` 调 `SetSourceInput`，结果写回广播。磁贴没改，等报告人试出 `SetSourceInput` 能不能用（tvserver 可能会检查调用者）再决定。

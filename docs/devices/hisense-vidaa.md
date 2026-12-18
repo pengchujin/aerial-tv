@@ -325,3 +325,14 @@ HDMI 2 ARC 连接小米电视音响 2.1 时，实体遥控器按一次音量减�
 `HisenseArcVolume` 在工作线程读取当前输出，动态获取固件的 ARC 和电视扬声器枚举。ARC 时控制中心保留扬声器图标、隐藏音量条，显示「外置音响 · ARC」；切回电视扬声器恢复数字。文字固定单行，超长时用省略号，不持续滚动。其他电视共用的 `cc_volume_external` 文案保持原样。输出未知或接口异常时回退已有检测，音量加减和静音逻辑不变。此固件没有标准 `hdmi_control` 服务，也没有直接暴露的 CEC 设备节点，尚未找到音响真实音量读数。
 
 验证：346 项 standard 单测通过，release 构建及 lintVital 通过。在 75E3F 上使用独立 guard release 测试包，连同 APK 自带的 28.dm 安装，确认 dexopt 为 speed-profile。本轮精简文案后复测：ARC 显示「外置音响 · ARC」，切到电视扬声器恢复数字 17 和音量条，切回 ARC 恢复短提示。另用仅限诊断包的临时资源覆盖制造英文长文案，确认单行省略号。短文案及超长文案的状态行在间隔 8 秒的截图中均逐像素一致，没有滚动。测试资源覆盖与独立测试包已移除，官方桌面保留。其他海信固件未真机验证。
+
+## 视频 App 起不了播，要重启才好（Vidda MT9669，安卓 9，#2056，报告人日志）
+
+- 解码器是 MStar 的 `OMX.MS.AVC.Decoder`，只有一路 `Stream_0`。冷启动后，壁纸影片还没出第一帧就打开视频 App（BV2），Aerial 释放播放器时这一路没有还回去（`media.resource_manager` 里一直挂着），之后所有视频 App 都拿不到解码器，只能重启。等壁纸出过画面再进 App 就没事。
+- main 上（未发版）：解码器名字以 `OMX.MS.` 开头、还没出第一帧时，先暂停，等第一帧再释放，最多 5 秒（`LiveWallpaper.settleDecoder`）。代价是开机后马上进视频 App 时，App 起播可能要等一下。没有真机验证。
+
+## VIDAA C3 Pro（#2034，报告人 Agent 实测）
+
+- 4K：`ro.vt.4KUI_ability=2.1`、`ro.vtf.4kui.mtk=1`，给 App 的显示模式只有 1920×1080。还缺聚好看在前台时的 `dumpsys SurfaceFlinger`，看不出能不能做 4K 界面。
+- 亮度：画质接口在共享库 `com.hsp.rod`（JNI `libhsprod_jni.vt.hsp.so`），系统设置把它声明成可选库。哪个类、哪个方法管背光，还在等报告人列出 jar 里的类。
+- 有一次开机停在聚好看：当时诊断里守护是 `enabled=false`，无障碍列表里没有 Aerial，Aerial 是手动打开的。还不知道是海信清了列表还是禁用了组件，已请报告人下次先读设置再打开 Aerial。
