@@ -2,7 +2,16 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-18 巡检，未发版）
+## 现状（2026-12-18 2.33 发版）
+
+- **2.33（versionCode 193）+ Aerial Lite 1.53（55），2026-12-18 发布**（[v2.33](https://github.com/pengchujin/aerial-tv/releases/tag/v2.33)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard 和 Lite 单测 410 个全过。
+  - 小米 MFTR0：`install-multiple -r` + 31.dm（`speed-profile / install-dm`）。selftest：守护正常，从设置 0.3 s 回 Aerial，8 个信号源。`logcat -b crash` 里没有 Aerial。
+  - TCL MT5879（这次开机了）：`tcast-push.py` 推 guard 包，截图确认焦点在「同意」后才确定，然后 compile speed。两个 walleve 服务、守护和 AerialDream 都还在。selftest：守护正常，从浏览器 0.3 s 回 Aerial，7 个信号源。`PREVIEW_SCREENSAVER` 录屏：进屏保时加了当天的新片（`aerial films now …`，当天第一次屏保，本该如此），录到的帧里没有黑帧（TCL 上 screenrecord 只有约 1.6 帧/秒），按上键退出后焦点回到 Aerial，`logcat -b crash` 里没有 Aerial。
+  - 官网已部署：两个域名的 version.txt 是 v2.33，notes.json 第一条是 2.33；三个 APK 从两个域名下载回来，MD5 和 Release 一致。
+  - #2045 #2056 #2021 #1786 和 PR #2052 #2053 贴了发布链接（`local/triage/release-2.33-posts.py`），issue 留着等确认。
+  - 两台现在装的都是正式包 2.33（193）。**下次发版 versionCode ≥ 194，Lite ≥ 56。**
+
+## 现状（2026-12-18 巡检，已随 2.33 发布）
 
 - 全量巡检：归类在 `local/triage/2026-12-18-full.md`，回复 `replies-2026-12-18.py`（27 条已发，`posted-2026-12-18.txt`）。关了 11 个：#2057（和 #2058 同一台）以及 10 个最后是维护者、12 天没消息的（#1618 #1712 #1888 #1897 #1904 #1908 #1909 #1914 #1917 #1918）。#1956 12-16 那条「主页键来自 HDMI-CEC」的说法错了，已在原评论后加更正，并重新回复（`oneTouchPlay` 是系统处理主页键时顺带发的）。#2023 用户确认修好，又提了新建议，所以加 enhancement 留着。在等用户补信息：#2058 #2059 #2034 #1880 #1956 #1823。收尾时又拉了一遍（`raw-2026-12-18b`），没有新的 issue；最后是用户发言的 41 条都是前几轮定过的（功能轮次、等户主定）。
 - **合入 PR**：#2052（安卓 5/6 航拍：206 响应的长度按文档总长算，df4f773）、#2053（手机上传照片时等写入成功再放进相册，同一毫秒顺延文件名，App 和 Lite 共用 `PhotoUpload.kt`，a4a5a02）。
@@ -13,9 +22,9 @@
   - #1786 海尔 tl1（Amlogic）：新加 `DroidlogicTvControl`，manifest 里可选声明 `droidlogic.tv.software.core`，`ConfigReceiver --ez droidlogic_probe true` / `--es droidlogic_source HDMI2` 从 ADB 调 `TvControlManager`，诊断 Inputs 段写明这个类在不在（f4b3cfd）。磁贴没改，等报告人测出结果再说。
 - **验证**：standard 单测和 Lite 单测全过（410 个，含两个 PR 新加的），Lite lint 通过，release 编译通过。
   - 小米 MFTR0：装测试包 192（2.32-test）+ 31.dm，状态 `speed-profile / install-dm`。selftest：守护正常，从设置 0.4 s 回 Aerial，8 个信号源。#2045：`film_in_app true` 走安卓 6 那条路，打开设置和 AIDA64，帧在 `onStop` 之后才解出来，照样用上，回首页从离开的位置接着放；测完 `film_in_app default` 恢复。壁纸本来就是 `aerial:live`，没改。屏保接力录屏，没有黑帧，退出后焦点回到 Aerial。`droidlogic_probe` 回复 not on the class path（MTK，本该如此）。`logcat -b crash` 里没有 Aerial。
-  - **小米上现在装的是测试包 192**。
+
 - **没在真机上验证的**：#2056（手上没有 MStar 解码器的电视）、#2021、#1786、PR #2052（安卓 5/6）、PR #2053（没在电视上实际上传照片）。TCL MT5879 这次连不上（ping 不通，应该是关机了），TCL 上什么都没回归。
-- **下次发版 versionCode ≥ 193**（小米装了 192 测试包），Lite ≥ 55（Lite 共用 #2021 和 #2053 的改动，要一起加）。
+- （已随 2.33 发布，两台都装了正式包。）
 
 ## 现状（2026-12-16 2.32 发版）
 
