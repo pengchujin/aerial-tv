@@ -415,7 +415,11 @@ fun LiveWallpaper(
                 // video decoder let go first, as an app may need it (issue #2011).
                 p.stop()
                 val key = withTimeoutOrNull(LEAVE_FRAME_MS) { reader.keyFrameInApp(film, at, Wallpapers.screenW, Wallpapers.screenH) }
-                if (key != null && player === p) {
+                // Let go meanwhile is fine: with the picture already down, LaunchedEffect(keep)
+                // releases the player as the app covers Home, mostly within the decoding (871 ms
+                // in the reporter's log), and the frame was dropped on every such return. Only a
+                // film opened again since (Home back) has moved on from it.
+                if (key != null && (player === p || player == null)) {
                     Wallpapers.useLiveFrame(key, film, at)
                     pictureStale = false
                     DiagLog.i("wallpaper left on its key frame, decoded in the app, in ${android.os.SystemClock.elapsedRealtime() - started} ms")
