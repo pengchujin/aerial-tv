@@ -74,6 +74,10 @@ internal object VendorBacklight {
 
     private fun mstar(): Backend? {
         val tvClass = Class.forName("com.mstar.android.tvapi.common.TvManager")
+        if (mstarServiceMissing()) {
+            Log.i("AerialBrightness", "MStar tvapi present, its service not published; not asked")
+            return null
+        }
         val tv = tvClass.getMethod("getInstance").invoke(null) ?: return null
         val manager = tvClass.getMethod("getPictureManager").invoke(tv) ?: return null
         val c = manager.javaClass
@@ -83,6 +87,21 @@ internal object VendorBacklight {
         return Mstar(manager, c.getMethod("getBacklight"), c.getMethod("setBacklight", Int::class.javaPrimitiveType), min, max)
             .takeIf { it.read() != null }
     }
+
+    /**
+     * Whether the binder service TvManager's native setup waits for is surely not there. Asked
+     * anyway, it waited 100 ms at a time for 16 s and then failed, holding this object's lock all
+     * along (Coocaa 6S58_K6S, sky358_5s58, Android 6: com.mstar.android.jar on the class path, no
+     * mstar.TvManager service; its list had TVService, mstar.miPWM, mstar.midisplay; issue #2021,
+     * the reporter's logcat). Missing means no service named like it at all, so a firmware that
+     * names it a little differently is still asked. Listing does not wait. False where the list
+     * cannot be read, as before.
+     */
+    private fun mstarServiceMissing(): Boolean = runCatching {
+        @Suppress("UNCHECKED_CAST")
+        val names = Class.forName("android.os.ServiceManager").getMethod("listServices").invoke(null) as Array<String>
+        names.none { it.contains("tvmanager", ignoreCase = true) }
+    }.getOrDefault(false)
 
     /** The panel's backlight as 0..100, or null where neither middleware answers. */
     fun level(): Int? = runCatching { backend()?.read() }.getOrNull()
