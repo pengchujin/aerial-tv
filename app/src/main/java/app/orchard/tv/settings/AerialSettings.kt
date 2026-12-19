@@ -162,6 +162,14 @@ object AerialSettings {
      */
     var photoMinutes by mutableIntStateOf(DAY_MINUTES); private set
 
+    /**
+     * How long each picture stays on the photo screensaver, in seconds. 18 seconds was the old
+     * fixed timing, kept as the default.
+     */
+    val SCREENSAVER_PHOTO_SECONDS = listOf(5, 10, 18, 30, 60)
+    private const val DEFAULT_SCREENSAVER_PHOTO_SECONDS = 18
+    var screensaverPhotoSeconds by mutableIntStateOf(DEFAULT_SCREENSAVER_PHOTO_SECONDS); private set
+
     /** 24- or 12-hour time, or as the TV is set (issues #1324 #1044). */
     var clockHours by mutableStateOf(ClockHours.System); private set
 
@@ -257,6 +265,8 @@ object AerialSettings {
         clockHours = ClockHours.of(prefs.getString("clock_hours", null))
         homeLocked = prefs.getBoolean("home_locked", false)
         photoMinutes = prefs.getInt("photo_minutes", DAY_MINUTES).takeIf { it in PHOTO_MINUTES } ?: DAY_MINUTES
+        screensaverPhotoSeconds = prefs.getInt("screensaver_photo_seconds", DEFAULT_SCREENSAVER_PHOTO_SECONDS)
+            .takeIf { it in SCREENSAVER_PHOTO_SECONDS } ?: DEFAULT_SCREENSAVER_PHOTO_SECONDS
         homePlate = prefs.getBoolean("home_plate", true)
         chosenAllNames = prefs.getBoolean("show_all_names", false)
         wallpaperAlwaysMoves = prefs.getBoolean("wallpaper_always_moves", false)
@@ -358,6 +368,13 @@ object AerialSettings {
         if (minutes !in PHOTO_MINUTES) return
         photoMinutes = minutes
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putInt("photo_minutes", minutes) }
+    }
+
+    /** Persist the photo screensaver's slide duration. */
+    fun chooseScreensaverPhotoSeconds(seconds: Int) {
+        if (seconds !in SCREENSAVER_PHOTO_SECONDS) return
+        screensaverPhotoSeconds = seconds
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putInt("screensaver_photo_seconds", seconds) }
     }
 
     fun chooseHomeLocked(on: Boolean) {

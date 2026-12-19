@@ -697,7 +697,7 @@ private fun PhotoSaver(
     var slide by remember { mutableIntStateOf(0) }
     var image by remember { mutableStateOf<Pair<Int, ImageBitmap>?>(null) }
 
-    // Restarts on every slide, so a step from the remote also restarts the 18 s wait.
+    // Restarts on every slide, so a step from the remote also restarts the slide wait.
     LaunchedEffect(pool, slide) {
         if (pool.isEmpty()) return@LaunchedEffect
         if (carried == null || slide != 0) {
@@ -707,7 +707,7 @@ private fun PhotoSaver(
             }
             if (bmp != null) image = slide to bmp
         }
-        delay(18_000)
+        delay(AerialSettings.screensaverPhotoSeconds * 1000L)
         slide++
     }
     // Once a photo has crossfaded in over Home's picture, Home can stop drawing it.

@@ -108,6 +108,9 @@
     <string name="ss_start">立即开始</string>
     <string name="ss_delay">开始时间</string>
     <string name="ss_minutes">%d 分钟</string>
+    <string name="ss_photo_interval">照片切换间隔</string>
+    <string name="ss_photo_interval_hint">照片屏保每张图片在屏幕上停留多久。</string>
+    <string name="ss_seconds">%d 秒</string>
     <string name="ss_never">从不</string>
     <string name="ss_delay_system">跟随系统</string>
     <string name="ss_delay_system_off">跟随系统 · 已关闭</string>

@@ -101,6 +101,9 @@
     <string name="ss_start">Запустить сейчас</string>
     <string name="ss_delay">Запускать через</string>
     <string name="ss_minutes">%d мин</string>
+    <string name="ss_photo_interval">Интервал фото</string>
+    <string name="ss_photo_interval_hint">Сколько времени каждое фото показывается на экране в заставке.</string>
+    <string name="ss_seconds">%d с</string>
     <string name="ss_never">Никогда</string>
     <string name="ss_delay_system">Как в системе</string>
     <string name="ss_delay_system_off">Как в системе · выкл.</string>
