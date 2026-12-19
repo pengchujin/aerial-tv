@@ -1,5 +1,8 @@
 package app.orchard.tv.system
 
+import androidx.core.net.toUri
+
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -101,7 +104,7 @@ object SystemProbe {
                 val wm = context.applicationContext.getSystemService<WifiManager>()
                 @Suppress("DEPRECATION")
                 val info = wm?.connectionInfo
-                val ssid = info?.ssid?.trim('"')?.takeUnless { it.isBlank() || it == WifiManager.UNKNOWN_SSID.trim('<', '>') || it == "<unknown ssid>" }
+                val ssid = info?.ssid?.trim('"')?.takeUnless { it.isBlank() || it == "unknown ssid" || it == "<unknown ssid>" }
                 val level = if (info == null) 1f else if (Build.VERSION.SDK_INT >= 30) {
                     wm.calculateSignalLevel(info.rssi) / wm.maxSignalLevel.coerceAtLeast(1).toFloat()
                 } else {
@@ -259,7 +262,7 @@ object SystemProbe {
         pkg in SETTINGS_PACKAGES ||
             context.packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName == pkg
 
-    private val SETTINGS_PACKAGES = setOf("com.android.settings", "com.android.tv.settings", "com.xiaomi.mitv.settings", "com.tcl.settings", "com.helios.setting", "com.haier.tv.menusetting", SKYWORTH_DIGITAL_SETTINGS, BAOFENG_SETTINGS, ChanghongSettings.PACKAGE)
+    private val SETTINGS_PACKAGES = setOf("com.android.settings", "com.android.tv.settings", "com.android.newsettings", "com.xiaomi.mitv.settings", "com.tcl.settings", "com.helios.setting", "com.haier.tv.menusetting", "cn.formovie.fengos.settings", SKYWORTH_DIGITAL_SETTINGS, BAOFENG_SETTINGS, ChanghongSettings.PACKAGE)
 
     /**
      * Skyworth Digital's settings, the settings app of the boxes it builds: Tencent Aurora Box 7
@@ -280,6 +283,12 @@ object SystemProbe {
         if (pkg in setOf("com.android.settings", "com.android.tv.settings", ChanghongSettings.PACKAGE)) {
             ChanghongSettings.intent(context)
         } else null
+
+    /** Inputs remain usable with a PIN; the OEM settings service also hosts protected pages. */
+    internal fun isSettingsIntent(context: Context, intent: Intent): Boolean =
+        if (intent.component == XGIMI_SETTINGS) intent.getStringExtra("data") != XGIMI_SOURCE_PAGE
+        else (intent.component?.packageName ?: context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName)
+            ?.let { isSettingsApp(context, it) } == true
 
     fun settingsIntent(context: Context): Intent =
         ChanghongSettings.intent(context)
@@ -544,6 +553,13 @@ object SystemProbe {
 
     private val XGIMI_SETTINGS = ComponentName("com.android.newsettings", "com.xgimi.newsettings.SettingService")
     private const val XGIMI_NETWORK_PAGE = "Settings://com.xgimi.settings.net/wifi_misckey"
+    private const val XGIMI_SOURCE_PAGE = "Settings://com.xgimi.settings.signalSource/hdmi_misckey"
+    private const val XGIMI_PICTURE_PAGE = "Settings://com.xgimi.settings.brightness/brightness_misckey"
+
+    internal fun isXgimiSettingsIntent(intent: Intent): Boolean = intent.component == XGIMI_SETTINGS
+
+    internal fun hasXgimiSettings(context: Context): Boolean =
+        xgimiSettingsIntent(context, XGIMI_PICTURE_PAGE) != null
 
     /**
      * The DLP light-engine levels XGIMI's HAL steps through (1..10, 10 being full); measured on a Z7X
@@ -653,8 +669,17 @@ object SystemProbe {
             .putExtra("data", page)
             .putExtra("packageName", "com.xgimi.misckey")
             .putExtra("unlocked", false)
-        return intent.takeIf { context.packageManager.resolveService(it, 0)?.serviceInfo?.exported == true }
+        val info = context.packageManager.resolveService(intent, 0)?.serviceInfo ?: return null
+        return intent.takeIf {
+            info.exported && info.enabled && info.applicationInfo.enabled &&
+                (info.permission == null || ContextCompat.checkSelfPermission(context, info.permission) == PackageManager.PERMISSION_GRANTED)
+        }
     }
+
+    private fun openXgimiPage(context: Context, page: String): Boolean =
+        xgimiSettingsIntent(context, page)?.let { intent ->
+            runCatching { context.startService(intent) }.getOrNull() != null
+        } ?: false
 
     fun startSettingsIntent(context: Context, intent: Intent) {
         if (HisiliconTpvSources.open(context, intent)) return
@@ -689,10 +714,14 @@ object SystemProbe {
         val activity = if (intent.component == XGIMI_SETTINGS) {
             val shown = runCatching { context.startService(intent) }.getOrNull() != null
             if (shown) return
-            if (intent.getStringExtra("data") == XGIMI_NETWORK_PAGE) {
-                networkSettingsActivityIntents(context).first()
-            } else {
-                settingsActivityIntent(context)
+            when (intent.getStringExtra("data")) {
+                XGIMI_NETWORK_PAGE -> networkSettingsActivityIntents(context).first()
+                XGIMI_SOURCE_PAGE -> {
+                    // A failed input switch must not silently open the general settings page.
+                    if (openInputPicker(context)) return
+                    throw ActivityNotFoundException("The TV input service could not be opened")
+                }
+                else -> settingsActivityIntent(context)
             }
         } else intent
         context.startActivity(settingsLaunchIntent(context, activity))
@@ -747,6 +776,7 @@ object SystemProbe {
         ChanghongSettings.intent(context, ChanghongSettings.PICTURE)?.let {
             if (ChanghongSettings.open(context, it)) return true
         }
+        if (openXgimiPage(context, XGIMI_PICTURE_PAGE)) return true
         val backlight = Intent("com.xiaomi.mitv.settings.BACKLIGHT_POPUP")
             .setComponent(ComponentName("com.xiaomi.mitv.settings", "com.xiaomi.mitv.settings.SettingsBroadcastReceiver"))
         if (context.packageManager.queryBroadcastReceivers(backlight, 0).any { it.activityInfo.exported }) {
@@ -807,9 +837,6 @@ object SystemProbe {
         }.isSuccess
     }
 
-    /** XGIMI's own source page, opened through its settings service; see [openInputPicker]. */
-    private const val XGIMI_SOURCE_PAGE = "Settings://com.xgimi.settings.signalSource/hdmi_misckey"
-
     /**
      * LeTV X3-50: prime DesktopManager's enabled-desktop tags before launching
      * SignalSourceManager, mirroring Dangbei's reflection workaround (decompiled
@@ -852,7 +879,12 @@ object SystemProbe {
      * TCL settings' otherwise (TclShortCutKeyManager.startTVInputService).
      */
     private val XGIMI_PLAYER = ComponentName("com.xgimi.xhplayer", "com.xgimi.xhplayer.InputActivity")
+    private const val XGIMI_HDMI_ACTION = "com.xgimi.action.hdmiPlayer"
     private val XGIMI_HDMI_INPUT = Regex("""^com\.xgimi\.tvinput/\.inputservice\.Hdmi(\d)TvInputService/HW\d+$""")
+
+    /** Still an input if its explicit player stops being launchable after the ports were listed. */
+    internal fun isXgimiInputIntent(intent: Intent): Boolean =
+        intent.component == XGIMI_PLAYER && intent.action == XGIMI_HDMI_ACTION
 
     /**
      * XGIMI GMUI on Android 14 (RS20 Pro Max, DOHKO): the passthrough intent of an HDMI input has
@@ -863,14 +895,18 @@ object SystemProbe {
      * from Android 14, the one version it was tried on. False when it does not apply.
      */
     fun openXgimiInput(context: Context, passthrough: Intent): Boolean {
-        if (Build.VERSION.SDK_INT < 34 || passthrough.data?.host != "android.media.tv") return false
-        val id = passthrough.data?.lastPathSegment ?: return false
-        val port = XGIMI_HDMI_INPUT.matchEntire(id)?.groupValues?.get(1) ?: return false
-        val info = runCatching { context.packageManager.getActivityInfo(XGIMI_PLAYER, 0) }.getOrNull() ?: return false
-        if (!info.exported || !info.enabled || info.permission != null) return false
-        val intent = Intent("com.xgimi.action.hdmiPlayer").setComponent(XGIMI_PLAYER)
-            .putExtra("sw", "HDMI$port").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = xgimiInputIntent(context, passthrough) ?: return false
         return runCatching { context.startActivity(intent) }.isSuccess
+    }
+
+    internal fun xgimiInputIntent(context: Context, passthrough: Intent): Intent? {
+        if (Build.VERSION.SDK_INT < 34 || passthrough.data?.host != "android.media.tv") return null
+        val id = passthrough.data?.lastPathSegment ?: return null
+        val port = XGIMI_HDMI_INPUT.matchEntire(id)?.groupValues?.get(1) ?: return null
+        val info = runCatching { context.packageManager.getActivityInfo(XGIMI_PLAYER, 0) }.getOrNull() ?: return null
+        if (!info.exported || !info.enabled || !info.applicationInfo.enabled || info.permission != null) return null
+        return Intent(XGIMI_HDMI_ACTION).setComponent(XGIMI_PLAYER)
+            .putExtra("sw", "HDMI$port").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     fun openInputPicker(context: Context): Boolean {
@@ -1230,17 +1266,25 @@ object SystemProbe {
                 val generic = toTheTvApp(context, genericRoute(cec ?: info, kind))
                 // Mi TV 4's droidlogic ports, numbered by the firmware itself (see droidlogicSource).
                 val firmwareSource = if (xiaomi && kind == SourceKind.Hdmi) droidlogicSource(info.id, label, ::xiaomiHdmiOrder) else null
+                // XGIMI GMUI lists these ports, but nothing plays the passthrough VIEW. A file
+                // manager can still resolve content://, the same way Solid Explorer did on TCL
+                // (#1107), so the tile must not follow that resolve. The settings service opens
+                // the source page (Z7X, issue #241).
+                val xgimiPage = xgimiSettingsIntent(context, XGIMI_SOURCE_PAGE)
                 val intent = (if (xiaomi) xiaomiRoute(info, kind, label, profile, firmwareSource)?.takeIf { resolves(context, it) } else null)
                     // TCL's own inputs go to TCL's player before the generic intent: a file manager
                     // answers any content:// VIEW (with the provider's cursor type), so the
                     // passthrough intent "resolved" and every source tile opened Solid Explorer
                     // (TCL 75Q10L, MT9655, Android 14, issue #1107, the reporter's adb).
                     ?: tclPlayer?.takeIf { info.id.startsWith(TCL_INPUTS) }?.let { tclRoute(it, kind, label, hw(info.id)) }
-                    ?: generic.takeIf { resolves(context, it) }
+                    // New GMUI switches a specific port; do not replace it with the old GMUI picker.
+                    ?: xgimiInputIntent(context, generic)
+                    ?: generic.takeIf { !passthroughLeftToVendor(it, xgimiPage) && resolves(context, it) }
                     ?: droidLogicRoute(context, info)
                     ?: jmgoRoute(context, info, label)
                     ?: haierRoute(context, info)
                     ?: tclPlayer?.let { tclRoute(it, kind, label, hw(info.id)) }
+                    ?: xgimiPage
                     ?: generic
                 val device = cec
                     ?.let { runCatching { it.loadLabel(context).toString() }.getOrNull() }
@@ -1386,6 +1430,23 @@ object SystemProbe {
 
     private fun resolves(context: Context, intent: Intent) =
         runCatching { context.packageManager.resolveActivity(intent, 0) != null }.getOrDefault(false)
+
+    /**
+     * The passthrough VIEW is not a switch on this TV: a vendor page replaces it. True for XGIMI
+     * GMUI, where TvInputManager lists HDMI and the VIEW either resolves to nothing or to whatever
+     * app claims content:// (issue #241).
+     */
+    internal fun passthroughLeftToVendor(intent: Intent, vendorPage: Intent?): Boolean =
+        vendorPage != null && intent.data?.host == "android.media.tv"
+
+    /** Every listed input opens XGIMI's source page, so Control Center should open that page. */
+    internal fun listedInputsNeedVendorPage(sources: List<TvSource>): Boolean {
+        val switched = sources.filter { it.id != USB_SOURCE_ID }
+        if (switched.isEmpty()) return false
+        return switched.all {
+            it.intent.component == XGIMI_SETTINGS && it.intent.getStringExtra("data") == XGIMI_SOURCE_PAGE
+        }
+    }
 
     private const val TCL_PLAYER = "com.tcl.tv"
 
@@ -1573,7 +1634,7 @@ object SystemProbe {
     }
 
     private const val SKYWORTH_PLAYER = "com.skyworth.tv"
-    private val SKYWORTH_SOURCES = Uri.parse("content://com.skyworth.tv.sdk.provider/system/source_list")
+    private val SKYWORTH_SOURCES = "content://com.skyworth.tv.sdk.provider/system/source_list".toUri()
 
     /**
      * Skyworth's Coocaa firmware (75A7D, RTD2885N, Android 11) lists no framework inputs either.
