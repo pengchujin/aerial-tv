@@ -109,7 +109,7 @@ object Wallpapers {
     /** The built-ins Personalize offers, one or two of each family; the rest stay for whoever chose them. */
     val FEATURED_BUILTINS = setOf("grad:hills_dawn", "grad:hills_night", "grad:dunes_gold", "grad:sea_sunset", "grad:waves_blue", "grad:aurora")
 
-    private lateinit var app: Context
+    private lateinit var app: android.app.Application
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val io = Mutex()
     private val prefs by lazy { app.getSharedPreferences("wallpaper", Context.MODE_PRIVATE) }
@@ -121,7 +121,7 @@ object Wallpapers {
     /** TV inputs that can play behind Home, by TvInputInfo id and name; set as Home lists inputs. */
     private var sources: List<Pair<String, String>> = emptyList()
     private val bakedDir by lazy { File(app.filesDir, "backdrop").apply { mkdirs() } }
-    private val thumbs = HashMap<String, Bitmap>()
+    private val thumbs = ThumbnailCache()
 
     var items by mutableStateOf<List<Wallpaper>>(emptyList()); private set
     var selectedId by mutableStateOf(LATEST_DAILY); private set
@@ -209,7 +209,7 @@ object Wallpapers {
     fun init(context: Context) {
         if (started) return
         started = true
-        app = context.applicationContext
+        app = context.applicationContext as android.app.Application
         measure(context).let { (w, h) -> screenW = w; screenH = h }
         selectedId = (prefs.getString("selected", LATEST_DAILY) ?: LATEST_DAILY)
             // A built-in wallpaper from before the Mac-style set: its nearest one now.
@@ -730,7 +730,7 @@ object Wallpapers {
 
     /** The owner's videos changed (sent or deleted from the phone): their cards come or go. */
     fun videosChanged() {
-        synchronized(thumbs) { thumbs.keys.removeAll { isVideo(it) } }
+        synchronized(thumbs) { thumbs.removeIf { isVideo(it) } }
         rebuildList()
         // The film the frame was taken from gone: so is the frame.
         val spot = prefs.getString("video_film", null)
@@ -996,7 +996,7 @@ object Wallpapers {
 
     // ---- uploads ----
 
-    /** Stores an uploaded picture, halved until its longer side is under 5120 px, and returns its id. */
+    /** Stores an uploaded picture, bounded to 2560 px on either side, and returns its id. */
     suspend fun addPhoto(input: InputStream): String? = io.withLock {
         val id = withContext(Dispatchers.IO) {
             if (photoDir.usableSpace < MIN_PHOTO_FREE_BYTES) return@withContext null
@@ -1008,14 +1008,7 @@ object Wallpapers {
                 if (bounds.outWidth <= 0) return@withContext null
                 // Stored upright: the JPEG written below keeps no EXIF, so the turn is applied now.
                 val orientation = Images.exifOrientation(tmp)
-                // By the longer side, turned or not: by the width alone a tall, narrow picture (a long
-                // screenshot, a portrait panorama) was decoded whole, tens of MB on a TV with little memory
-                // (issue #1651, Null9797's review).
-                val longest = maxOf(bounds.outWidth, bounds.outHeight)
-                var sample = 1
-                while (longest / (sample * 2) >= 2560) sample *= 2
-                val decoded = BitmapFactory.decodeFile(tmp.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@withContext null
-                val bmp = Images.upright(decoded, orientation)
+                val bmp = PhotoImport.decode(tmp)?.let { Images.upright(it, orientation) } ?: return@withContext null
                 try {
                     storePhoto(photoDir, tmp) { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                 } finally {
