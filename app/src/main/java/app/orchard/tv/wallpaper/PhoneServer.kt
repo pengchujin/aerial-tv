@@ -1,5 +1,7 @@
 package app.orchard.tv.wallpaper
 
+import androidx.core.graphics.set
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -15,6 +17,7 @@ import app.orchard.tv.apps.AppNames
 import app.orchard.tv.apps.CustomIcons
 import app.orchard.tv.apps.IconLibrary
 import app.orchard.tv.apps.SourceDevice
+import app.orchard.tv.apps.sourceEntry
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
@@ -54,7 +57,7 @@ import java.security.SecureRandom
  * random token shown only on the TV (the QR code and the address under it), so another device on
  * the network cannot use it by guessing. The token stays the same from one start to the next.
  */
-class PhoneServer private constructor(private val context: Context, private val token: String) : NanoHTTPD(PORT) {
+class PhoneServer private constructor(private val context: android.app.Application, private val token: String) : NanoHTTPD(PORT) {
 
     override fun serve(session: IHTTPSession): Response {
         val prefix = "/$token"
@@ -202,25 +205,9 @@ class PhoneServer private constructor(private val context: Context, private val 
                     }
                     val choice = f["choice"]?.takeIf { it.isNotEmpty() }
                     // Another app's picture, picked from the whole library (issue #1486).
-                    val from = f["from"]?.takeIf { it.isNotEmpty() && it != pkg }
-                    val ok = installed(pkg) && pick != null && when {
-                        pick != IconLibrary.Pick.Library -> true
-                        from != null -> choice != null && IconLibrary.catalog()[from].orEmpty().any { it.id == choice }
-                        else -> IconLibrary.choices(pkg).any { choice == null || it.id == choice }
-                    }
-                    // A borrowed picture is fetched before the pick is kept, so a failed download
-                    // leaves the tile as it was rather than on a picture that is not there.
-                    if (ok && from != null) {
-                        val picture = IconLibrary.catalog()[from].orEmpty().first { it.id == choice }
-                        if (!IconLibrary.fetch(picture)) return@runCatching json(state().put("saved", false))
-                    }
-                    if (ok) {
-                        CustomIcons.clear(pkg)
-                        // Kept even for the library, which most apps use anyway: a firmware app
-                        // drawn as Aerial's own tile takes it only when picked.
-                        IconLibrary.choose(pkg, pick, choice, from)
-                        runBlocking(Dispatchers.Main) { CustomIcons.changed(); IconLibrary.changed() }
-                    }
+                    val from = f["from"]?.takeIf { pick == IconLibrary.Pick.Library && it.isNotEmpty() && it != pkg }
+                    val ok = installed(pkg) && pick != null && IconLibrary.applyPick(pkg, pick, choice, from)
+                    if (ok) runBlocking(Dispatchers.Main) { CustomIcons.changed(); IconLibrary.changed() }
                     json(state().put("saved", ok))
                 }
                 session.method == Method.POST && path == "/api/icon/reset" -> {
@@ -260,6 +247,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("rotatePhotos", Wallpapers.ROTATE_PHOTOS)
             .put("screensaver", Wallpapers.screensaver.key)
             .put("canSleep", HomeGuardService.canSleep)
+            .put("sourceIconLibrary", true)
             .put("screensaverFollows", Wallpapers.screensaverFollows)
             .put("videos", JSONArray().apply {
                 ScreensaverVideos.all(context).forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
@@ -282,7 +270,15 @@ class PhoneServer private constructor(private val context: Context, private val 
                     val look = SourceLooks.of(src.id)
                     val label = look?.let { it.name ?: it.device?.let { d -> context.getString(d.label) } } ?: src.label
                     // The stamp makes the phone fetch the tile again once its picture changes.
-                    put(JSONObject().put("key", a.key).put("label", label).put("default", src.label).put("custom", CustomIcons.has(a.key)).put("stamp", CustomIcons.stamp(a.key))
+                    val icon = when {
+                        CustomIcons.has(a.key) -> "custom"
+                        IconLibrary.has(a.key) && IconLibrary.uses(a.key) -> "library"
+                        else -> "own"
+                    }
+                    put(JSONObject().put("key", a.key).put("label", label).put("default", src.label)
+                        .put("custom", CustomIcons.has(a.key)).put("library", IconLibrary.has(a.key)).put("icon", icon)
+                        .put("choices", libraryChoices(a.key, icon == "library"))
+                        .put("stamp", CustomIcons.stamp(a.key) + IconLibrary.stamp(a.key) + icon.hashCode())
                         .put("source", true).put("port", src.label).put("name", look?.name ?: "").put("device", look?.device?.key ?: "").put("look", look.hashCode()))
                 }
                 apps.forEach { (a, label) ->
@@ -387,7 +383,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             own || !isApp -> null
             else -> CustomIcons.load(pkg) ?: if (library && AppCatalog.usesLibrary(pkg)) IconLibrary.load(pkg) else null
         }
-        val bmp = picked ?: run {
+        val bmp = if (app.source != null) TileArtFactory.flatten(sourceEntry(context, app.source, ownArt = own).art) else picked ?: run {
             // The app's own art when asked for, or when the library has a picture it does not use.
             val art = if (isApp && (own || library)) AppCatalog.ownArt(context, app) ?: app.art else app.art
             TileArtFactory.flatten(art)
@@ -665,7 +661,7 @@ class PhoneServer private constructor(private val context: Context, private val 
         fun listen(context: Context): PhoneServer? {
             running?.let { if (it.isAlive) return it }
             return runCatching {
-                PhoneServer(context.applicationContext, token(context)).also {
+                PhoneServer(context.applicationContext as android.app.Application, token(context)).also {
                     it.start(SOCKET_READ_TIMEOUT, true)
                     running = it
                 }
@@ -728,8 +724,8 @@ class PhoneServer private constructor(private val context: Context, private val 
             val n = matrix.width
             val bmp = createBitmap(n * scale, n * scale)
             for (y in 0 until n) for (x in 0 until n) {
-                if (matrix[x, y]) for (dy in 0 until scale) for (dx in 0 until scale) bmp.setPixel(x * scale + dx, y * scale + dy, Color.BLACK)
-                else for (dy in 0 until scale) for (dx in 0 until scale) bmp.setPixel(x * scale + dx, y * scale + dy, Color.WHITE)
+                if (matrix[x, y]) for (dy in 0 until scale) for (dx in 0 until scale) bmp[x * scale + dx, y * scale + dy] = Color.BLACK
+                else for (dy in 0 until scale) for (dx in 0 until scale) bmp[x * scale + dx, y * scale + dy] = Color.WHITE
             }
             return bmp
         }
