@@ -1,5 +1,7 @@
 package app.orchard.tv
 
+import androidx.core.content.edit
+
 import android.app.Application
 import android.os.Build
 import android.os.SystemClock
@@ -264,7 +266,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             val status = SystemProbe.homeStatus(context)
             if (status == HomeStatus.NotDefault && !granted && (overlay != Overlay.None || screensaverVisible)) return@launch
-            prefs.edit().putBoolean("setup_offered", true).apply()
+            prefs.edit { putBoolean("setup_offered", true) }
             if (status == HomeStatus.NotDefault && !granted) overlay = Overlay.ControlCenter(CcPage.Setup)
         }
     }
@@ -330,7 +332,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ready-made pictures for the apps just loaded, in the background; Home reloads when some arrive. */
     private fun refreshIconLibrary() {
-        val installed = all.mapTo(HashSet()) { it.packageName }
+        val installed = all.mapTo(HashSet()) { it.packageName }.apply {
+            addAll(AerialSettings.pinnedSources.map { SOURCE_KEY_PREFIX + it })
+        }
         viewModelScope.launch {
             if (IconLibrary.refresh(installed)) IconLibrary.changed()
         }
@@ -557,6 +561,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setSourcePinned(source: TvSource, pinned: Boolean) {
         AerialSettings.setPinned(source.id, pinned)
         arrange()
+        refreshIconLibrary()
         if (pinned) {
             val key = apps.firstOrNull { it.source?.id == source.id }?.key
             val first = apps.firstOrNull()?.key
