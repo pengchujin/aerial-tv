@@ -1118,7 +1118,6 @@ class HomeGuardService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
-        if (BuildConfig.VOLUME_KEY_PROBE) Log.i("AerialVolumeProbe", "guard connected")
         instance = this
         connectedAt = SystemClock.elapsedRealtime()
         unlockPending = !GuardSetup.isUserUnlocked(this)
@@ -1901,12 +1900,9 @@ class HomeGuardService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val traceVolume = BuildConfig.VOLUME_KEY_PROBE && event.keyCode in VOLUME_KEYS
+        val traceVolume = false
         if (traceVolume) {
             Log.i("AerialVolumeProbe", "entry key=${event.keyCode} action=${event.action} device=${event.deviceId} repeats=${event.repeatCount} down=${event.downTime} time=${event.eventTime}")
-        }
-        if (BuildConfig.VOLUME_KEY_PROBE && event.keyCode == KeyEvent.KEYCODE_HOME) {
-            Log.i("AerialVolumeProbe", "Home control action=${event.action} device=${event.deviceId}")
         }
         keySeen = true
         if (event.keyCode !in VOLUME_KEYS) keyAtElapsed = SystemClock.elapsedRealtime()
