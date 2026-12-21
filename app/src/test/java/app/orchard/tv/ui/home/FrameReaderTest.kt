@@ -18,6 +18,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])
 class FrameReaderTest {
+    @Test fun textureSkipsRetrieverEvenBeforeAnyPixelCopy() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var texture = true
+        val reader = FrameReader(context) { texture }
+        try {
+            assertNull(reader.runOnWorkerForTest { "unexpected" })
+            texture = false
+            assertEquals("surface", reader.runOnWorkerForTest { "surface" })
+            texture = true
+            assertNull(reader.runOnWorkerForTest { "unexpected" })
+        } finally {
+            reader.shutdown()
+        }
+    }
+
     @Test fun reusableAfterCloseUntilShutdown() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val reader = FrameReader(context)

@@ -180,17 +180,18 @@ fun LiveWallpaper(
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     var texture by remember { mutableStateOf<TextureView?>(null) }
-    val inWindow = DeviceProfile.useWallpaperTexture(
+    val useTexture = DeviceProfile.useWallpaperTexture(
         Build.DEVICE, Build.VERSION.SDK_INT, LocalView.current.isHardwareAccelerated,
         hd = AerialFormats.forWallpaper(context) == AerialQuality.Hd,
     )
+    val inWindow by rememberUpdatedState(useTexture)
     // Frames are reaching the screen: the first one has been drawn and the film is not stopped.
     var showing by remember { mutableStateOf(false) }
     // The player's video decoder, and whether it has put out a frame since it was set up
     // (settleDecoder).
     var decoderName by remember { mutableStateOf<String?>(null) }
     var decoderHasFrame by remember { mutableStateOf(false) }
-    val reader = remember { FilmFrames.load(context); FrameReader(context) }
+    val reader = remember { FilmFrames.load(context); FrameReader(context) { inWindow } }
     // Plays as soon as Home shows it, and keys do not stop it (Wallpapers.keepsMoving).
     val play = moving || hold
     val inSaver by rememberUpdatedState(hold && !moving)
@@ -343,7 +344,7 @@ fun LiveWallpaper(
         // and decoded in this process instead (FilmKeyFrame; TCL MT5879, issue #1238).
         val frame = withTimeoutOrNull(CATCH_UP_MS) {
             when {
-                !fileFramesShut(context) -> reader.frame(left.first, left.second, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
+                !reader.retrieverBlocked -> reader.frame(left.first, left.second, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
                 inApp -> reader.keyFrameInApp(left.first, left.second, Wallpapers.screenW, Wallpapers.screenH)
                 else -> null
             }
@@ -461,7 +462,7 @@ fun LiveWallpaper(
             // the app (LaunchedEffect(keep)).
             DiagLog.i("wallpaper film: no frame in time to leave on")
             cover.snapTo(0f)
-            if (fileFramesShut(context)) {
+            if (reader.retrieverBlocked) {
                 pictureStale = true
                 // Where the file is not read here and nothing copies the film (Android 6, Amlogic),
                 // that catch-up comes 3 s into the app; back sooner, the film went on from the
@@ -503,18 +504,18 @@ fun LiveWallpaper(
     // the video plane where PixelCopy reads it (TCL MT5879); else a key frame from the film's file,
     // opened ahead (see FrameReader; Xiaomi MiTV-MFTR0).
     var glassSample by remember { mutableStateOf<GlassSample?>(null) }
-    LaunchedEffect(live.film, play, showing) {
+    LaunchedEffect(live.film, play, showing, inWindow) {
         val id = live.film?.id ?: return@LaunchedEffect
         if (!play || !showing) return@LaunchedEffect
-        if ((inWindow || pixelCopy == false) && glassFrames) reader.open(id)
+        if (!inWindow && pixelCopy == false && glassFrames) reader.open(id)
         // Under the screensaver no plate shows: a frame only so the glass is at hand where it stops.
-        sampleGlass({ player }, every = { if (inSaver) SAVER_GLASS_EVERY_MS else if (fileFramesShut(context)) IN_APP_GLASS_EVERY_MS else GLASS_EVERY_MS }) { at ->
+        sampleGlass({ player }, every = { if (inSaver) SAVER_GLASS_EVERY_MS else if (reader.retrieverBlocked) IN_APP_GLASS_EVERY_MS else GLASS_EVERY_MS }) { at ->
             val frame = surface?.let { copyGlass(it) }
                 ?: when {
                     !inWindow && pixelCopy == true -> null
                     // Read and decoded in the app where the media server may not read the file
                     // (FilmKeyFrame; TCL MT5879, issue #1238): a key frame near where it is.
-                    fileFramesShut(context) -> reader.keyFrameInApp(id, at, 320, 180, quiet = true)
+                    reader.retrieverBlocked -> reader.keyFrameInApp(id, at, 320, 180, quiet = true)
                     else -> reader.frame(id, at, 320, 180, exact = false, quiet = true)
                 }
             frame?.also {
@@ -626,7 +627,7 @@ fun LiveWallpaper(
                     // instead (film_in_app on Xiaomi MiTV-MFTR0 standing in for Amlogic, issue #1759).
                     // Not where a slow copy reads the film (TCL MT5879): the exact frame is copied
                     // once Home is quiet, below.
-                    if (fileFramesShut(context) && !copySlow) frame = reader.keyFrameInApp(film, at, w, h)
+                    if (reader.retrieverBlocked && !copySlow) frame = reader.keyFrameInApp(film, at, w, h)
                     if (frame == null && !live.stopped) reader.frame(film, at, 320, 180, exact = false)?.let {
                         Wallpapers.useLiveFrost(it)
                         glassReady(live)
@@ -662,7 +663,7 @@ fun LiveWallpaper(
                     }
                     DiagLog.i("wallpaper picture takes over from the stopped film")
                     cover.animateTo(0f, tween(320, easing = Motion.EaseOut))
-                } else if (copySlow && film != null) {
+                } else if ((inWindow || copySlow) && film != null) {
                     // PixelCopy reads the film but holds Home 0.6-1.7 s, and the film's file jams
                     // the media server (TCL MT5879, FrameReader). The paused film stays while Home
                     // shows it plainly; once no key has come for KEEP_STOPPED_MS, the copy is made,
@@ -1089,7 +1090,14 @@ private suspend fun captureOnce(view: SurfaceView, w: Int = view.width, h: Int =
  * restarted. Stock 1.69 had stuck there once as well (one call, Apple's host slow). Opening the
  * file still worked; every frame stuck, playing or paused.
  */
-internal class FrameReader(private val context: android.content.Context) {
+internal class FrameReader(
+    private val context: android.content.Context,
+    private val usingTexture: () -> Boolean = { false },
+) {
+    // A texture never tries PixelCopy, so even on a fresh install with no slow-copy record
+    // keep TCL's retriever out of the film. Follow output changes without persisting a flag.
+    val retrieverBlocked: Boolean get() = usingTexture() || fileFramesShut(context)
+
     /** A thread and the retriever opened on it. Its thread goes after a while idle. */
     private class Worker {
         val executor = java.util.concurrent.ThreadPoolExecutor(
@@ -1119,7 +1127,7 @@ internal class FrameReader(private val context: android.content.Context) {
         // Where PixelCopy reads the film, if slowly, and the media server parses MP4 with TCL's
         // extractor, the file is not used: on TCL MT5879 its frames jammed the media server
         // (above). Its frame waits for quiet instead (LiveWallpaper).
-        if (fileFramesShut(context)) return null
+        if (retrieverBlocked) return null
         val w = worker
         val result = kotlinx.coroutines.CompletableDeferred<T?>()
         val started = android.os.SystemClock.elapsedRealtime()
@@ -1169,7 +1177,7 @@ internal class FrameReader(private val context: android.content.Context) {
      */
     suspend fun frame(id: String, atMs: Long, w: Int, h: Int, exact: Boolean, quiet: Boolean = false, nearest: Boolean = false): Bitmap? {
         // Not read here at all (onWorker): no line for each frame not had.
-        if (fileFramesShut(context)) return null
+        if (retrieverBlocked) return null
         val started = android.os.SystemClock.elapsedRealtime()
         val frame = onWorker("frame") { wk ->
             val mmr = retrieverFor(wk, id) ?: return@onWorker null
