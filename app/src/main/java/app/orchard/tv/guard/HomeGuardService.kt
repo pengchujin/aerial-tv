@@ -2434,7 +2434,20 @@ class HomeGuardService : AccessibilityService() {
             goHome()
             return
         }
-        val allowed = SystemClock.uptimeMillis() < allowStockUntil
+        var allowed = SystemClock.uptimeMillis() < allowStockUntil
+        // A visit opened for a place inside the stock launcher ends when the viewer leaves that
+        // place for the launcher's home screen: Back in Xiaomi's children's desk finished
+        // KidsHomeActivity and uncovered MainActivityUserMode, and PatchWall stayed in front until
+        // Home was pressed (MiTV-MFFU0, Android 14, issue #2080, the reporter's log).
+        val place = visitPlace
+        if (allowed && place != null && pkg == place.packageName && pkg in stockHomes) {
+            if (cls == place.className) {
+                visitPlaceSeen = true
+            } else if (visitPlaceSeen && cls in stockHomes.getValue(pkg)) {
+                endStockVisit("left ${place.shortClassName} for $cls")
+                allowed = false
+            }
+        }
         if (pkg in stockHomes) {
             // Any of its screens, uncovered once the installer of an update from Control Center closed.
             if (!allowed && isActivity(pkg, cls) && GuardSetup.installerJustClosed(this)) {
@@ -3484,6 +3497,15 @@ class HomeGuardService : AccessibilityService() {
         private var allowStockUntil = 0L
 
         /**
+         * The screen inside the stock launcher the visit was opened for (Xiaomi's children's desk),
+         * and whether it has been seen in front; see onWindowChanged. Null for the launcher itself.
+         */
+        @Volatile
+        private var visitPlace: ComponentName? = null
+        @Volatile
+        private var visitPlaceSeen = false
+
+        /**
          * When that allowance was set. Starting the stock launcher shows the firmware's own
          * SystemUI over Aerial for a moment — Xiaomi's com.xiaomi.mitv.systemui has a launch intent
          * too, so it counts as an app — and ending the visit there left PatchWall in front with no
@@ -3495,6 +3517,7 @@ class HomeGuardService : AccessibilityService() {
         private var allowStockFrom = 0L
 
         private fun endStockVisit(why: String) {
+            visitPlace = null
             visitContext?.let { GuardSetup.noteStockVisit(it, null) }
             if (allowStockUntil == 0L) return
             if (SystemClock.uptimeMillis() < allowStockUntil) DiagLog.i("guard: stock launcher visit over ($why)")
@@ -3509,9 +3532,11 @@ class HomeGuardService : AccessibilityService() {
          * Lets the stock launcher stay in front until Aerial is back: the viewer opened it on purpose.
          * Kept on disk too, for a guard revived in a new process (GuardSetup.noteStockVisit).
          */
-        fun allowStockLauncher(context: Context? = null) {
+        fun allowStockLauncher(context: Context? = null, place: ComponentName? = null) {
             val now = SystemClock.uptimeMillis()
             allowStockUntil = now + STOCK_VISIT_MS
+            visitPlace = place
+            visitPlaceSeen = false
             allowStockFrom = now
             allowedAway = !aerialResumed
             (context?.applicationContext ?: instance?.applicationContext)?.let {

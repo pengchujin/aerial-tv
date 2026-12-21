@@ -1280,7 +1280,11 @@ class MainActivity : ComponentActivity() {
             // firmware's running_package_name, took com.mitv.tvhome coming up for a Home press and
             // brought Aerial back 0.2 s after the tile opened it (MiTV-MFFU0, issue #1918, the
             // reporter's log; MiTV-MFTR0 the same). Opened on purpose, like PatchWall's own tile.
-            if (app.shortcut != null) allowInputThroughHome(app.launchIntent())
+            // The visit is for that screen alone: Back out of it uncovers PatchWall's home, which
+            // then goes the way of any stock launcher (issue #2080).
+            if (app.shortcut != null && isHomeApp(app.component.packageName)) {
+                HomeGuardService.allowStockLauncher(this, place = app.component)
+            }
             if (HisiliconTpvSources.open(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
