@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.graphics.createBitmap
@@ -35,6 +37,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import app.orchard.tv.ui.components.FilmSlot
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.ui.theme.Motion
 import app.orchard.tv.wallpaper.Aerial
@@ -149,7 +152,7 @@ class LiveFilm {
  * background and the next start all match what was on screen. The film starts again from that
  * frame (Wallpapers.liveSpot), even after its player has gone, so still and moving are one shot.
  *
- * The film sits in a SurfaceView under the window; [cover] is how far it shows through. While it
+ * The film normally sits in a SurfaceView under the window; [cover] is how far it shows through. While it
  * plays, HomeBackground draws neither the picture nor the plate, so Compose draws nothing full-screen
  * and the frame budget is the same as on a still Home. Kept to SDR even where the screensaver plays
  * Dolby Vision: a TV in Dolby Vision mode shows the tiles over it with Dolby's picture settings.
@@ -176,6 +179,11 @@ fun LiveWallpaper(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
+    var texture by remember { mutableStateOf<TextureView?>(null) }
+    val inWindow = DeviceProfile.useWallpaperTexture(
+        Build.DEVICE, Build.VERSION.SDK_INT, LocalView.current.isHardwareAccelerated,
+        hd = AerialFormats.forWallpaper(context) == AerialQuality.Hd,
+    )
     // Frames are reaching the screen: the first one has been drawn and the film is not stopped.
     var showing by remember { mutableStateOf(false) }
     // The player's video decoder, and whether it has put out a frame since it was set up
@@ -314,7 +322,8 @@ fun LiveWallpaper(
                 if (playbackState == Player.STATE_IDLE) prepare()
             }
             setMediaItems(films.map { AerialStream.mediaItem(it, quality) }, 0, if (resume != null) spot?.second ?: 0L else 0L)
-            surface?.let { setVideoSurfaceView(it) }
+            if (inWindow) texture?.let { setVideoTextureView(it) }
+            else surface?.let { setVideoSurfaceView(it) }
             prepare()
             live.player = this
             live.film = films.first()
@@ -497,12 +506,12 @@ fun LiveWallpaper(
     LaunchedEffect(live.film, play, showing) {
         val id = live.film?.id ?: return@LaunchedEffect
         if (!play || !showing) return@LaunchedEffect
-        if (pixelCopy == false && glassFrames) reader.open(id)
+        if ((inWindow || pixelCopy == false) && glassFrames) reader.open(id)
         // Under the screensaver no plate shows: a frame only so the glass is at hand where it stops.
         sampleGlass({ player }, every = { if (inSaver) SAVER_GLASS_EVERY_MS else if (fileFramesShut(context)) IN_APP_GLASS_EVERY_MS else GLASS_EVERY_MS }) { at ->
             val frame = surface?.let { copyGlass(it) }
                 ?: when {
-                    pixelCopy == true -> null
+                    !inWindow && pixelCopy == true -> null
                     // Read and decoded in the app where the media server may not read the file
                     // (FilmKeyFrame; TCL MT5879, issue #1238): a key frame near where it is.
                     fileFramesShut(context) -> reader.keyFrameInApp(id, at, 320, 180, quiet = true)
@@ -659,7 +668,12 @@ fun LiveWallpaper(
                     // shows it plainly; once no key has come for KEEP_STOPPED_MS, the copy is made,
                     // unseen, and becomes the picture. Left first: the picture stays as it was.
                     val idle = untilQuietOrLeft({ standInNow && keepNow }, lastInputNow)
-                    val copy = if (idle) surface?.let { captureOnce(it) } else null
+                    // Read the texture back only when idle, never while playing or launching an app.
+                    val copy = when {
+                        !idle -> null
+                        inWindow -> texture?.takeIf { it.isAvailable }?.let { runCatching { it.bitmap }.getOrNull() }
+                        else -> surface?.let { captureOnce(it) }
+                    }
                     if (copy != null) Wallpapers.useLiveFrame(copy, film, at)
                     if (!keepNow) {
                         live.stopped = false
@@ -729,11 +743,22 @@ fun LiveWallpaper(
     }
     DisposableEffect(Unit) { onDispose { release(); reader.shutdown() } }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx -> FilmSlot(ctx).also { surface = it.surface; player?.setVideoSurfaceView(it.surface) } },
-        onRelease = { player?.clearVideoSurfaceView(it.surface); surface = null },
-    )
+    if (inWindow) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> TextureView(ctx).also { texture = it; player?.setVideoTextureView(it) } },
+            onRelease = { view ->
+                player?.clearVideoTextureView(view)
+                if (texture === view) texture = null
+            },
+        )
+    } else {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> FilmSlot(ctx).also { surface = it.surface; player?.setVideoSurfaceView(it.surface) } },
+            onRelease = { player?.clearVideoSurfaceView(it.surface); surface = null },
+        )
+    }
 }
 
 /**

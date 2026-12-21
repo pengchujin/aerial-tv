@@ -81,6 +81,11 @@ class DeviceProfile(
     enum class Origin { BuiltIn, ThisTv, None }
 
     companion object {
+        // On TCL MT5879 the separate video plane can flash black as Home reveals the film.
+        // There is no signal for the flash. Only HD was compared on this Android 11 device.
+        internal fun useWallpaperTexture(device: String, sdk: Int, accelerated: Boolean, hd: Boolean) =
+            device == "tcl_mt5879_cn" && sdk == 30 && accelerated && hd
+
         private const val PREFS = "system"
         private const val KEY = "device_profile"
 
