@@ -2748,6 +2748,15 @@ class HomeGuardService : AccessibilityService() {
         // Android 11, issue #1798: RecentsTvActivity, then tvlauncher, then a SystemUI event).
         val front = lastWindow?.first
         if (front != null && front != packageName && front !in stockHomes && isApp(front)) return@Runnable
+        // Or unless Aerial, brought back, has opened what the TV starts on since: an input's player
+        // has no launcher entry, and the guard saw no window of it, so the check above passed it
+        // by and Aerial covered HDMI 1 1.3 s after opening it on a wake (FFALCON T966D5, Android
+        // 14, issue #2088, the reporter's log). A stock launcher that comes over the input after
+        // this is answered where its window is seen (bootTargetCovered).
+        if (hasBootSource() && BootOpen.openedWithin(this, since)) {
+            DiagLog.i("guard: the stock launcher came back just after Aerial did, but what the TV starts on was opened since; leaving it")
+            return@Runnable
+        }
         // Up to Android 11, a Home the system handled itself holds app starts back for 5 s, and the
         // start is still to come (TCL MT5879): look once more after that rather than start twice.
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R && aerialResumedAt < broughtBackAt && since < APP_SWITCH_HOLD_MS) {
