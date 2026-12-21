@@ -127,7 +127,7 @@ class SaverView(context: Context, mode: ScreensaverMode, private val proxy: Film
             scaleType = ImageView.ScaleType.FIT_XY
             alpha = 0.75f
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val c = ClockView(context).apply { large = true; refresh(); weather = Weather.line(context) }
+        val c = ClockView(context).apply { large = true; pad = Ui.pxi(CLOCK_PAD); refresh(); weather = Weather.line(context) }
         clock = c
         addView(c, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         moveClock()
@@ -136,8 +136,8 @@ class SaverView(context: Context, mode: ScreensaverMode, private val proxy: Film
     /** The full app's ClockSaver: anywhere in the screen less a margin and the clock's own size; faded across on a GPU. */
     private fun moveClock() {
         val c = clock ?: return
-        val x = Ui.px(64f + (960f - 128f - 420f) * Random.nextFloat())
-        val y = Ui.px(56f + (Ui.canvasH - 112f - 170f) * Random.nextFloat())
+        val x = Ui.px(64f + (960f - 128f - 420f) * Random.nextFloat()) - c.pad
+        val y = Ui.px(56f + (Ui.canvasH - 112f - 170f) * Random.nextFloat()) - c.pad
         if (c.isHardwareAccelerated && c.alpha > 0f && c.translationX != 0f) {
             c.animate().alpha(0f).setDuration(1200).withLayerCompat().setListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
@@ -303,5 +303,7 @@ class SaverView(context: Context, mode: ScreensaverMode, private val proxy: Film
     private companion object {
         const val STALL_MS = 20_000L
         const val PHOTO_MS = 18_000L
+        /** [ClockView.pad] here, in canvas dp: a date glyph above the capitals, the shadows. */
+        const val CLOCK_PAD = 24f
     }
 }

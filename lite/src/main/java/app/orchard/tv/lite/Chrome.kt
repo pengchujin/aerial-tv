@@ -59,6 +59,15 @@ class ClockView(context: Context) : View(context) {
     /** Lines flush right, for the clock on the right (Personalize). */
     var alignEnd = false
         set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
+    /**
+     * Room on every side, inside the view, for what reaches out of the lines: Chinese glyphs stand
+     * taller than the capitals the date is placed by, the time starts left of 0, and the shadows
+     * spread. Home doesn't clip its children; the screensaver's frame does, and its fade's layer is
+     * the view's own size, so there the top of 星期 was cut off (TCL C3A Pro, Android 14, Lite 1.53,
+     * issue #2083). Whoever places the view takes the pad off its position.
+     */
+    var pad = 0
+        set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
 
     private var time = ""
     private var date = ""
@@ -80,7 +89,7 @@ class ClockView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // The small clock beside the pill takes only its own width.
         val w = if (alignEnd && !large) smallWidth().toInt() + Ui.pxi(4f) else Ui.pxi(560f)
-        setMeasuredDimension(w, Ui.pxi(if (large) 200f else 34f))
+        setMeasuredDimension(w + 2 * pad, Ui.pxi(if (large) 200f else 34f) + 2 * pad)
     }
 
     private fun smallWeatherText(w: WeatherLine) =
@@ -108,6 +117,7 @@ class ClockView(context: Context) : View(context) {
     private fun Paint.shadow(color: Int, blur: Float, dy: Float) = apply { setShadowLayer(Ui.px(blur), 0f, Ui.px(dy), color) }
 
     override fun onDraw(canvas: Canvas) {
+        if (pad != 0) canvas.translate(pad.toFloat(), pad.toFloat())
         if (large) drawLarge(canvas) else drawSmall(canvas)
     }
 
@@ -116,7 +126,7 @@ class ClockView(context: Context) : View(context) {
         // The date: its capitals' top at the view's top.
         y += Ui.px(19f * Ui.CAP_HEIGHT)
         // Where a line of width [w] starts: the left edge, or flush right.
-        fun start(w: Float) = if (alignEnd) width - w else 0f
+        fun start(w: Float) = if (alignEnd) width - 2 * pad - w else 0f
         val split = lunarStart
         if (split == null) {
             Ui.draw(c, date, start(Ui.width(date, datePaint, -0.005f)), y, datePaint, -0.005f)
@@ -170,7 +180,7 @@ class ClockView(context: Context) : View(context) {
     private var digitsFor = ""
 
     private fun drawSmall(c: Canvas) {
-        val h = height.toFloat()
+        val h = (height - 2 * pad).toFloat()
         fun baseline(p: Paint) = h / 2 - (p.descent() + p.ascent()) / 2
         Ui.draw(c, time, 0f, baseline(smallPaint), smallPaint, 0.05f)
         val w = weather ?: return
