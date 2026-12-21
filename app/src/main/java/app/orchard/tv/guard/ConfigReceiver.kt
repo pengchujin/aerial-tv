@@ -70,6 +70,7 @@ class ConfigReceiver : BroadcastReceiver() {
         //                                 lists the inputs again the next time it comes to front)
         intent.getStringExtra("device_profile")?.let { json ->
             val ok = DeviceProfile.setOwn(context, json.takeUnless { it.trim() == "default" })
+            if (ok) HomeGuardService.profileChanged()
             val profile = DeviceProfile.current(context).toJson()
             resultData = if (ok) "device_profile=$profile (${DeviceProfile.origin(context)})" else "device_profile not valid JSON; kept $profile"
             return

@@ -3434,6 +3434,14 @@ class HomeGuardService : AccessibilityService() {
 
         fun refreshCecHome() { instance?.run { watchCecInput(); updateKeyFilter() } }
 
+        /**
+         * A profile written from ADB (ConfigReceiver device_profile) takes hold of the key filter
+         * now: filterHomeAlways and neverFilterKeys were read only at the next window change, and
+         * Home pressed in Aerial right after still went to the firmware (Skyworth K6 Ultra
+         * 8R710_P8F, Android 13, issue #2085: it worked only after a restart).
+         */
+        fun profileChanged() { instance?.run { handler.post { if (!destroyed) updateKeyFilter() } } }
+
         /** Looks once more at boot completion; false if the guard is not running. */
         fun onBootCompleted(): Boolean {
             val s = instance ?: return false
