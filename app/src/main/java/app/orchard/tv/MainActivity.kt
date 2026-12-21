@@ -83,6 +83,7 @@ import app.orchard.tv.system.BootOpen
 import app.orchard.tv.system.CecSwitch
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.FrameStats
+import app.orchard.tv.system.DroidlogicTvControl
 import app.orchard.tv.system.HisiliconTpvSources
 import app.orchard.tv.wallpaper.AerialFormats
 import app.orchard.tv.wallpaper.ScreensaverMode
@@ -1286,6 +1287,7 @@ class MainActivity : ComponentActivity() {
                 HomeGuardService.allowStockLauncher(this, place = app.component)
             }
             if (HisiliconTpvSources.open(this, app.launchIntent())) return
+            if (DroidlogicTvControl.openHaier(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
         } catch (e: Exception) {

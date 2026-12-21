@@ -658,6 +658,7 @@ object SystemProbe {
 
     fun startSettingsIntent(context: Context, intent: Intent) {
         if (HisiliconTpvSources.open(context, intent)) return
+        if (DroidlogicTvControl.openHaier(context, intent)) return
         if (HisenseSources.open(context, intent)) return
         if (intent.component == ChanghongSettings.component) {
             if (ChanghongSettings.open(context, intent)) return

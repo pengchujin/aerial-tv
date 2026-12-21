@@ -1,5 +1,10 @@
 package app.orchard.tv.system
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 /**
@@ -8,10 +13,10 @@ import android.util.Log
  * asks for, optionally. Haier HRA962X2_2G_ALI6G_A (tl1, Android 9, issue #1786): its input page
  * (com.haier.tv.menusetting/.RootActivity) ignores every extra and data an intent carries and
  * tunes whatever input is current, so every tile reopened the same one; the page itself switches
- * with SetSourceInput(SourceInput) through the tvserver HAL, and the jar checks no caller. Its
- * page runs as system; whether an ordinary app may switch this way is what [switchTo] finds out.
- * Only run from ADB for now (ConfigReceiver droidlogic_probe / droidlogic_source), on a worker:
- * getInstance() connects to the HAL.
+ * with SetSourceInput(SourceInput) through the tvserver HAL, and the jar checks no caller: from
+ * Aerial, an ordinary app, SetSourceInput(HDMI2) returned 0 and the TV switched (2.33, the
+ * reporter's ADB). Input tiles use it through [openHaier]; ConfigReceiver's droidlogic_probe /
+ * droidlogic_source call it from ADB. On a worker: getInstance() connects to the HAL.
  */
 internal object DroidlogicTvControl {
     private const val TAG = "AerialDroidlogic"
@@ -54,6 +59,36 @@ internal object DroidlogicTvControl {
         Log.i(TAG, it)
         DiagLog.i("droidlogic: $it")
     }
+
+    /**
+     * An input opened through Haier's source page (SystemProbe's haierRoute): the input is switched
+     * first, then the page opens and tunes it, as the page plays whatever input is current. The
+     * page alone reopened the same input from every tile (Haier HRA962X2_2G_ALI6G_A, tl1, Android
+     * 9, issue #1786); switched first, it tuned HDMI2 (the reporter's ADB, 2.33). SourceInput's
+     * constants run in the firmware's hardware order, HDMI1 = 5 for Hdmi1InputService/HW5, HDMI2 =
+     * 6, HDMI3 = 7 (the reporter's table), so the page's sourceid picks the constant. True when it
+     * took the intent; the page opens whatever the switch said. Not tried on HRA982 (#2041), which
+     * opens the same page and is Amlogic too.
+     */
+    fun openHaier(context: Context, intent: Intent): Boolean {
+        if (intent.component != HAIER_ROOT) return false
+        val hw = intent.getIntExtra("sourceid", -1).takeIf { it >= 0 } ?: return false
+        if (!present()) return false
+        Thread({
+            switchToHardware(hw)
+            Handler(Looper.getMainLooper()).post { runCatching { context.startActivity(intent) } }
+        }, "AerialDroidlogic").start()
+        return true
+    }
+
+    private fun switchToHardware(hw: Int): String = runCatching {
+        val type = Class.forName(CLASS)
+        val input = sourceType(type).enumConstants?.getOrNull(hw)?.takeIf { "$it".startsWith("HDMI") }
+            ?: return "no HDMI SourceInput at $hw".also { DiagLog.i("droidlogic: $it") }
+        switchTo("$input")
+    }.getOrElse { "SetSourceInput at $hw: ${cause(it)}" }
+
+    private val HAIER_ROOT = ComponentName("com.haier.tv.menusetting", "com.haier.tv.menusetting.RootActivity")
 
     private fun sourceType(type: Class<*>): Class<*> = Class.forName("$CLASS\$SourceInput", false, type.classLoader)
 
