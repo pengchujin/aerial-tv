@@ -1398,7 +1398,17 @@ class MainActivity : ComponentActivity() {
      * already name a component, and every firmware without the property, are returned untouched.
      */
     private fun bareOnRewritingFirmware(intent: Intent): Intent {
-        if (!rewritesLauncher || intent.component != null) return intent
+        if (!rewritesLauncher) return intent
+        // A named activity started as MAIN dies the same way: TCL's settings (com.tcl.settings
+        // .ui.MainActivity, Settings' gear and the settings key) came up and ended at once, while
+        // the bare component opened it (75V2, sugarcane / m7221, Android 8, issue #2084, the
+        // reporter's am start A/B). Its other actions (WIFISETTING) were left alone and opened.
+        if (intent.component != null) {
+            if (intent.action != Intent.ACTION_MAIN) return intent
+            return Intent().setComponent(intent.component).setData(intent.data)
+                .apply { intent.extras?.let { putExtras(it) } }
+                .addFlags(intent.flags or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         val target = runCatching { packageManager.resolveActivity(intent, 0)?.activityInfo }.getOrNull()
             ?: return intent
         return Intent().setComponent(ComponentName(target.packageName, target.name))
