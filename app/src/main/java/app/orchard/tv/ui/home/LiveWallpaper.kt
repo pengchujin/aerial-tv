@@ -467,8 +467,15 @@ fun LiveWallpaper(
                 // in the reporter's log), and the frame was dropped on every such return. Only a
                 // film opened again since (Home back) has moved on from it.
                 if (key != null && (player === p || player == null)) {
-                    Wallpapers.useLiveFrame(key, film, at)
+                    // On screen and where the film goes on from at once, kept whole after: keeping
+                    // it (JPEG and frost) took longer than the viewer stayed in the app, Home's
+                    // return cancelled it, and the film went on from the same old picture every
+                    // time, 35581 ms on each return (Mi TV 4A MiTV4-ANSM0, Android 6.0.1, 2.33,
+                    // issue #2045: decoded 230 ms before Home, never "left on its key frame").
+                    Wallpapers.showLiveFrame(key)
+                    Wallpapers.leaveLiveFilm(film, at)
                     pictureStale = false
+                    withContext(kotlinx.coroutines.NonCancellable) { Wallpapers.useLiveFrame(key, film, at) }
                     DiagLog.i("wallpaper left on its key frame, decoded in the app, in ${android.os.SystemClock.elapsedRealtime() - started} ms")
                 }
             }
