@@ -48,6 +48,7 @@ import app.orchard.tv.wallpaper.Wallpapers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -204,6 +205,9 @@ fun LiveWallpaper(
     // 2026-10-29), 1-3 s each time on TCL MT5879 (issue #1238); now the frame is decoded behind the
     // app (catchUp), and where it is not in time the film goes on from the picture (goOnFromPicture).
     var pictureStale by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf<AerialReturn?>(null) }
+    fun smoothReturn() = AerialSettings.smoothAerialReturn && surface != null && AerialFormats.forWallpaper(context) == AerialQuality.Hd
 
     fun release() {
         reader.close()
@@ -218,6 +222,7 @@ fun LiveWallpaper(
         live.film = null
         live.stopped = false
         showing = false
+        ready = false
         decoderName = null
         decoderHasFrame = false
         Wallpapers.dropFilmFrost()
@@ -278,6 +283,10 @@ fun LiveWallpaper(
                 }
             })
             addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    ready = playbackState == Player.STATE_READY
+                }
+
                 override fun onRenderedFirstFrame() {
                     decoderHasFrame = true
                     rendered = true
@@ -440,12 +449,19 @@ fun LiveWallpaper(
      */
     suspend fun leaveOnPicture(p: ExoPlayer) {
         p.pause()
+        returning = null
         val film = p.currentMediaItem?.mediaId ?: return
         val at = p.currentPosition
         val started = android.os.SystemClock.elapsedRealtime()
+        val smooth = smoothReturn()
+        val duration = if (smooth) p.duration else C.TIME_UNSET
+        var copied = false
         val frame = withTimeoutOrNull(LEAVE_FRAME_MS) {
-            (if (pixelCopy == false) null else surface?.let { capture(it) })
-                ?: reader.frame(film, at, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
+            // The retriever supplies no sample time. Only the paused surface can use
+            // the player position directly.
+            val copy = if (pixelCopy == false) null else surface?.let { capture(it) }
+            copied = copy != null
+            copy ?: reader.frame(film, at, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
         }
         if (frame == null) {
             // The picture as it was, of an earlier moment, rather than black; it catches up behind
@@ -461,7 +477,9 @@ fun LiveWallpaper(
                 // #2045: 217586 ms on every return). The key frame decoded in the app now, the
                 // video decoder let go first, as an app may need it (issue #2011).
                 p.stop()
-                val key = withTimeoutOrNull(LEAVE_FRAME_MS) { reader.keyFrameInApp(film, at, Wallpapers.screenW, Wallpapers.screenH) }
+                val key = withTimeoutOrNull(LEAVE_FRAME_MS) {
+                    keyFrameDecodedInApp(context, film, at, Wallpapers.screenW, Wallpapers.screenH)
+                }
                 // Let go meanwhile is fine: with the picture already down, LaunchedEffect(keep)
                 // releases the player as the app covers Home, mostly within the decoding (871 ms
                 // in the reporter's log), and the frame was dropped on every such return. Only a
@@ -472,10 +490,24 @@ fun LiveWallpaper(
                     // return cancelled it, and the film went on from the same old picture every
                     // time, 35581 ms on each return (Mi TV 4A MiTV4-ANSM0, Android 6.0.1, 2.33,
                     // issue #2045: decoded 230 ms before Home, never "left on its key frame").
-                    Wallpapers.showLiveFrame(key)
-                    Wallpapers.leaveLiveFilm(film, at)
+                    val still = if (smooth) AerialReturn.fromSample(film, at, key.timeMs, duration) else null
+                    val start = still?.positionMs ?: at
+                    Wallpapers.showLiveFrame(key.bitmap)
+                    if (still != null) {
+                        // Keep the aligned position even if release() runs during the JPEG save.
+                        if (player === p) live.moved = false
+                        returning = still
+                    }
+                    Wallpapers.leaveLiveFilm(film, start, persist = still == null)
                     pictureStale = false
-                    withContext(kotlinx.coroutines.NonCancellable) { Wallpapers.useLiveFrame(key, film, at) }
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        Wallpapers.useLiveFrame(key.bitmap, film, start) {
+                            still == null || Wallpapers.leftLiveSpot() == (film to start)
+                        }
+                    }
+                    // Home may have reopened during the non-cancellable save. Do
+                    // not let the old effect release its replacement player.
+                    if (still != null) kotlin.coroutines.coroutineContext.ensureActive()
                     DiagLog.i("wallpaper left on its key frame, decoded in the app, in ${android.os.SystemClock.elapsedRealtime() - started} ms")
                 }
             }
@@ -486,7 +518,26 @@ fun LiveWallpaper(
         cover.snapTo(0f)
         p.stop()
         DiagLog.i("wallpaper left on its frame in ${android.os.SystemClock.elapsedRealtime() - started} ms")
-        Wallpapers.useLiveFrame(frame, film, at)
+        if (Wallpapers.useLiveFrame(frame, film, at) && smooth && copied) returning = AerialReturn(film, at)
+    }
+
+    // Crossfade two stationary images, so the moving film does not show through an
+    // older landscape. Some decoders output nothing until play(): fall back promptly.
+    suspend fun revealPaused(p: ExoPlayer, still: AerialReturn): Boolean {
+        fun eligible() = player === p && keepNow && !inSaver && !p.playWhenReady &&
+            still.matches(p.currentMediaItem?.mediaId, p.currentPosition)
+        if (cover.value != 0f || !eligible()) return false
+        withTimeoutOrNull(800L) {
+            snapshotFlow { ready && decoderHasFrame || player !== p || !keepNow || inSaver }.first { it }
+        } ?: return false
+        fun valid() = eligible() && still.canReveal(ready, decoderHasFrame, surface?.holder?.surface?.isValid == true)
+        if (!valid()) return false
+        // Mirror the stopped film giving way to its picture below. A full moving
+        // fade here would hold the still for another 1.2 seconds before motion.
+        cover.animateTo(1f, tween(320, easing = Motion.EaseInOut))
+        if (valid()) return true
+        if (player === p) cover.snapTo(0f)
+        return false
     }
 
     // A small frame taken every few seconds while the film moves: the plate's glass over the
@@ -554,6 +605,8 @@ fun LiveWallpaper(
             if (player == null) goOnFromPicture()
             val left = if (player == null) Wallpapers.leftLiveSpot() else null
             if (player == null) FilmAfterInput.await()
+            val still = returning?.takeIf { player == null && !hold && smoothReturn() }
+            returning = null
             val p = player ?: open().also { player = it }
             DiagLog.i("wallpaper film starts (state ${p.playbackState}, ${p.currentMediaItem?.mediaId} at ${p.currentPosition} ms)")
             afterSleep(p, "wallpaper film")
@@ -561,10 +614,12 @@ fun LiveWallpaper(
             Wallpapers.dropFilmFrost()
             // Its decoder was let go for the screensaver (LiveFilm.letDecoderGo).
             if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            val revealed = still != null && revealPaused(p, still)
+            if (still != null && (player !== p || !keepNow)) return@LaunchedEffect
             p.playWhenReady = true
             snapshotFlow { showing }.first { it }
             DiagLog.i("wallpaper film moving")
-            cover.animateTo(1f, tween(1200, easing = Motion.EaseOut))
+            if (!revealed) cover.animateTo(1f, tween(1200, easing = Motion.EaseOut))
             if (left != null) {
                 delay(CATCH_UP_UNDER_FILM_MS)
                 // Not decoded in the app beside the moving film: its CPU is the film's.

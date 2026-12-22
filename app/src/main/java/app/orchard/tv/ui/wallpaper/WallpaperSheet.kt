@@ -202,6 +202,13 @@ fun WallpaperSheet(
                 Spacer(Modifier.height(16.dp))
                 SectionTitle(R.string.wp_wallpaper)
                 WallpaperRows(takeFocus && focusTarget == WallpaperFocus.Default)
+                if (Wallpapers.selectedId == Wallpapers.LIVE) Group { note ->
+                    Choices(
+                        R.string.st_aerial_return, stringResource(R.string.st_aerial_return_hint), note,
+                        listOf(false to R.string.st_off, true to R.string.st_on),
+                        AerialSettings.smoothAerialReturn, AerialSettings::chooseSmoothAerialReturn, first = true,
+                    )
+                }
                 // Only for the owner's videos: whether keys stop them. The aerial films always move.
                 if (Wallpapers.isVideo()) Group { note ->
                     Choices(
