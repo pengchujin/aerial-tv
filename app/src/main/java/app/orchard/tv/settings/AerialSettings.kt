@@ -225,6 +225,13 @@ object AerialSettings {
 
     var effects by mutableStateOf(Effects.Auto); private set
 
+    var pairedMotion by mutableStateOf(false); private set
+
+    fun choosePairedMotion(on: Boolean) {
+        pairedMotion = on
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("paired_motion", on) }
+    }
+
     /** This TV counts as low-end for [Effects.Auto]; see DeviceClass. */
     var lowEnd = false; private set
 
@@ -273,6 +280,7 @@ object AerialSettings {
         screensaverMinutes = prefs.getInt("screensaver_minutes", DEFAULT_SCREENSAVER_MINUTES)
         aerialQuality = AerialQuality.of(prefs.getString("aerial_quality", null))
         effects = Effects.of(prefs.getString("effects", null))
+        pairedMotion = prefs.getBoolean("paired_motion", false)
         lowEnd = DeviceClass.lowEnd(app)
     }
 
