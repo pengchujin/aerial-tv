@@ -173,7 +173,10 @@ object AerialSettings {
     var wallpaperAlwaysMoves by mutableStateOf(false); private set
 
     /** Blend the first paused HD aerial frame into the still on return from an app. */
-    var smoothAerialReturn by mutableStateOf(false); private set
+    enum class ReturnMode { Standard, Smooth, Enhanced }
+    var returnMode by mutableStateOf(ReturnMode.Standard); private set
+    val smoothAerialReturn get() = returnMode != ReturnMode.Standard
+    val enhancedReturn get() = returnMode == ReturnMode.Enhanced
 
     /** The weather beside the clock; off for those who want the time alone (issue #472). */
     var showWeather by mutableStateOf(true); private set
@@ -262,7 +265,11 @@ object AerialSettings {
         photoMinutes = prefs.getInt("photo_minutes", DAY_MINUTES).takeIf { it in PHOTO_MINUTES } ?: DAY_MINUTES
         homePlate = prefs.getBoolean("home_plate", true)
         chosenAllNames = prefs.getBoolean("show_all_names", false)
-        smoothAerialReturn = prefs.getBoolean("smooth_aerial_return", false)
+        returnMode = when {
+            prefs.getBoolean("enhanced_aerial_return", false) -> ReturnMode.Enhanced
+            prefs.getBoolean("smooth_aerial_return", false) -> ReturnMode.Smooth
+            else -> ReturnMode.Standard
+        }
         wallpaperAlwaysMoves = prefs.getBoolean("wallpaper_always_moves", false)
         showWeather = prefs.getBoolean("show_weather", true)
         screensaverClock = prefs.getBoolean("screensaver_clock", true)
@@ -384,9 +391,12 @@ object AerialSettings {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("wallpaper_always_moves", on) }
     }
 
-    fun chooseSmoothAerialReturn(on: Boolean) {
-        smoothAerialReturn = on
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("smooth_aerial_return", on) }
+    fun chooseReturnMode(mode: ReturnMode) {
+        returnMode = mode
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("smooth_aerial_return", smoothAerialReturn)
+            putBoolean("enhanced_aerial_return", enhancedReturn)
+        }
     }
 
     fun chooseShowWeather(on: Boolean) {

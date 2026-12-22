@@ -1,7 +1,7 @@
 package app.orchard.tv.ui.home
 
 /** One still taken on the way into an app, consumed on the next player open. */
-internal data class AerialReturn(val film: String, val positionMs: Long) {
+internal data class AerialReturn(val film: String, val positionMs: Long, val prepared: PreparedReturn? = null) {
     fun matches(id: String?, atMs: Long) = id == film && atMs == positionMs && atMs >= 0
 
     fun canReveal(ready: Boolean, rendered: Boolean, validSurface: Boolean) = ready && rendered && validSurface

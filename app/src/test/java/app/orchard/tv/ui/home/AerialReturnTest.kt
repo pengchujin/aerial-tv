@@ -38,4 +38,35 @@ class AerialReturnTest {
         assertFalse(still.canReveal(true, false, true))
         assertFalse(still.canReveal(true, true, false))
     }
+
+    @Test fun firstPtsMustMatchEvenBelowMillisecondPrecision() {
+        val target = PreparedReturn(7, 5_000_123)
+        assertFalse(target.canStart(1f, 7))
+        target.noteFirst(5_000_124)
+        target.noteFirst(5_000_123)
+        assertFalse(target.canStart(1f, 7))
+    }
+
+    @Test fun onlyTheOriginalPictureCanStartAtThreeQuarters() {
+        val target = PreparedReturn(7, 5_000_123)
+        target.noteFirst(5_000_123)
+        target.noteFirst(5_033_490)
+        assertFalse(target.canStart(0.749f, 7))
+        assertFalse(target.canStart(0.75f, 8))
+        assertTrue(target.canStart(0.75f, 7))
+    }
+
+    @Test fun neverAdvanceFasterThanHiddenTime() {
+        assertEquals(501L, PreparedReturn.waitMs(1000, 2_000_001, 500, 6000))
+        assertEquals(0L, PreparedReturn.waitMs(1000, 2_000_001, 1001, 6000))
+        assertEquals(0L, PreparedReturn.waitMs(1000, 6_000_000, 5200, 7000))
+    }
+
+    @Test fun rejectRewindSameMillisecondLongGapAndEndOfFilm() {
+        assertNull(PreparedReturn.waitMs(1000, 999_999, 0, 7000))
+        assertNull(PreparedReturn.waitMs(1000, 1_000_999, 0, 7000))
+        assertNull(PreparedReturn.waitMs(1000, 6_000_001, 0, 7000))
+        assertNull(PreparedReturn.waitMs(1000, 6_000_000, 0, 6000))
+        assertNull(PreparedReturn.waitMs(1000, 6_000_000, -1, 7000))
+    }
 }

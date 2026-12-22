@@ -77,6 +77,7 @@ import app.orchard.tv.system.HomeStatus
 import app.orchard.tv.update.Updates
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.AerialSettings.ReturnMode
 import app.orchard.tv.settings.ClockHours
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
@@ -204,9 +205,20 @@ fun WallpaperSheet(
                 WallpaperRows(takeFocus && focusTarget == WallpaperFocus.Default)
                 if (Wallpapers.selectedId == Wallpapers.LIVE) Group { note ->
                     Choices(
-                        R.string.st_aerial_return, stringResource(R.string.st_aerial_return_hint), note,
-                        listOf(false to R.string.st_off, true to R.string.st_on),
-                        AerialSettings.smoothAerialReturn, AerialSettings::chooseSmoothAerialReturn, first = true,
+                        R.string.st_aerial_return, null, note,
+                        listOf(
+                            ReturnMode.Standard to R.string.st_return_standard,
+                            ReturnMode.Smooth to R.string.st_return_smooth,
+                            ReturnMode.Enhanced to R.string.st_return_enhanced,
+                        ),
+                        AerialSettings.returnMode, AerialSettings::chooseReturnMode, first = true,
+                        hintOf = {
+                            when (it) {
+                                ReturnMode.Standard -> null
+                                ReturnMode.Smooth -> stringResource(R.string.st_aerial_return_hint)
+                                ReturnMode.Enhanced -> stringResource(R.string.st_return_enhanced_hint)
+                            }
+                        },
                     )
                 }
                 // Only for the owner's videos: whether keys stop them. The aerial films always move.

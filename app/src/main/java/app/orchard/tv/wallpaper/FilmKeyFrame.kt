@@ -47,19 +47,21 @@ internal object FilmKeyFrame {
     )
 
     /** A decoded frame, with what it cost, for the diagnostics log. */
-    class Frame(val bitmap: Bitmap, val timeMs: Long, val codec: String, val readMs: Long, val decodeMs: Long, val convertMs: Long, val sampleBytes: Int, val indexKept: Boolean)
+    class Frame(val bitmap: Bitmap, val timeUs: Long, val codec: String, val readMs: Long, val decodeMs: Long, val convertMs: Long, val sampleBytes: Int, val indexKept: Boolean) {
+        val timeMs get() = timeUs / 1000L
+    }
 
     /**
      * The key frame of [uri] nearest [atMs] at [w]×[h], read through [source] under cache [key].
      * Blocking; throws on failure, and on interrupt between steps.
      */
-    fun decode(source: DataSource.Factory, uri: Uri, key: String, atMs: Long, w: Int, h: Int): Frame {
+    fun decode(source: DataSource.Factory, uri: Uri, key: String, atMs: Long, w: Int, h: Int, next: Boolean = false): Frame {
         val started = SystemClock.elapsedRealtime()
         val kept = index?.takeIf { it.uri == uri && it.key == key }
-        val sample = readKeySample(source, uri, key, atMs * 1000)
+        val sample = readKeySample(source, uri, key, atMs * 1000, next)
         val read = SystemClock.elapsedRealtime()
         val decoded = decodeSample(sample, w, h)
-        return Frame(decoded.bitmap, sample.timeUs / 1000, decoded.codec, read - started, decoded.decodeMs, decoded.convertMs, sample.bytes.size, kept != null)
+        return Frame(decoded.bitmap, sample.timeUs, decoded.codec, read - started, decoded.decodeMs, decoded.convertMs, sample.bytes.size, kept != null)
     }
 
     /**
@@ -133,13 +135,13 @@ internal object FilmKeyFrame {
      * The film's index (at the end of Apple's files), then the key frame nearest [atUs]. The same
      * reads as ExoPlayer's: through the cache, so a film played from disk is read from disk.
      */
-    private fun readKeySample(factory: DataSource.Factory, uri: Uri, key: String, atUs: Long): Sample {
+    private fun readKeySample(factory: DataSource.Factory, uri: Uri, key: String, atUs: Long, next: Boolean): Sample {
         index?.takeIf { it.uri == uri && it.key == key }?.let { kept ->
-            return runCatching { readFrom(factory, kept, atUs) }.getOrElse { e ->
+            return runCatching { readFrom(factory, kept, atUs, next) }.getOrElse { e ->
                 // A kept index that no longer reads (the extractor in an odd state): read afresh.
-                if (e is InterruptedException) throw e
+                if (next || e is InterruptedException) throw e
                 index = null
-                readKeySample(factory, uri, key, atUs)
+                readKeySample(factory, uri, key, atUs, next)
             }
         }
         var map: SeekMap? = null
@@ -180,16 +182,22 @@ internal object FilmKeyFrame {
                 source.close()
             }
             // The index is read; the reads at the end of the file are closed.
-            kept?.let { index = it; return readFrom(factory, it, atUs) }
+            kept?.let { index = it; return readFrom(factory, it, atUs, next) }
         }
         error("no index after $MAX_OPENS reads")
     }
 
     /** With the index read: the key frame nearest [atUs], which may be anywhere in the file. */
-    private fun readFrom(factory: DataSource.Factory, kept: Index, atUs: Long): Sample {
+    private fun readFrom(factory: DataSource.Factory, kept: Index, atUs: Long, next: Boolean): Sample {
         val map = kept.map
-        val points = map.getSeekPoints(atUs.coerceIn(0, maxOf(0, map.durationUs - 1)))
-        val point = if (atUs - points.first.timeUs <= points.second.timeUs - atUs) points.first else points.second
+        // A seek exactly on a sync sample may return it twice. Skip the origin millisecond.
+        val seekUs = if (next) atUs + 1000 else atUs
+        val points = map.getSeekPoints(seekUs.coerceIn(0, maxOf(0, map.durationUs - 1)))
+        val point = if (next) {
+            val forward = if (points.first.timeUs >= seekUs) points.first else points.second
+            require(forward.timeUs - atUs in 1000L..5_000_000L)
+            forward
+        } else if (atUs - points.first.timeUs <= points.second.timeUs - atUs) points.first else points.second
         kept.extractor.seek(point.position, point.timeUs)
         kept.video.reset()
         val holder = PositionHolder()
