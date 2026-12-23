@@ -101,6 +101,12 @@
       "models": ["KONKA Android TV V810"],
       "note": "Konka (Hi3751V810, Android 8): the slider from 1 to 100 left the panel as it was (#1338, the owner watched the TV; #1327 the same model).",
       "ignoresScreenBrightness": true
+    },
+    {
+      "models": ["VIDAA_TV"],
+      "devices": ["MSD6A348"],
+      "note": "Hisense HZ32E35A (Android 4.4.4, Aerial Lite): no sound after a cold boot until the source is really switched once and back; SourceService does it for a plain app (#1880, the reporter's tests).",
+      "bootSourceVia": 1281
     }
   ]
 }

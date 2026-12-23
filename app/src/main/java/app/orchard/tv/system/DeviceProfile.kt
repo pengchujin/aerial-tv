@@ -59,12 +59,20 @@ class DeviceProfile(
      * 5 s where Android holds app starts after Home (TCL MT5879). The owner's call, so only by profile.
      */
     val neverFilterKeys: Boolean = false,
+    /**
+     * After a cold boot, switch to this Hisense source (1281 is HDMI 1) for a moment and back to
+     * Android. Hisense HZ32E35A (MSD6A348, Android 4.4.4, Aerial Lite) boots without sound when its
+     * own launcher is not Home: the middleware never opens the sound path of Android's source, and
+     * only a real switch of source does (issue #1880, the reporter's logs and tests). Android's
+     * audio state is the same with and without sound, so nothing tells it apart. Read by Lite only.
+     */
+    val bootSourceVia: Int = 0,
 ) {
     val isEmpty get() = hiddenHardware.isEmpty() && labels.isEmpty() && xiaomiSourceIds.isEmpty() &&
         xiaomiFallbackSourceIds.isEmpty() && !ignoresPictureBacklight && bootStockMs <= 0 &&
-        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys
+        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys && bootSourceVia <= 0
 
-    /** The same fields `devices.json` uses, without the matching ones (models, buildMajorBelow, buildAtLeast). */
+    /** The same fields `devices.json` uses, without the matching ones (models, devices, buildMajorBelow, buildAtLeast). */
     fun toJson(): JSONObject = JSONObject().apply {
         if (hiddenHardware.isNotEmpty()) put("hidden", JSONArray(hiddenHardware.sorted()))
         if (labels.isNotEmpty()) put("labels", JSONObject(labels.toSortedMap().mapKeys { it.key.toString() }))
@@ -75,6 +83,7 @@ class DeviceProfile(
         if (ignoresScreenBrightness) put("ignoresScreenBrightness", true)
         if (filterHomeAlways) put("filterHomeAlways", true)
         if (neverFilterKeys) put("neverFilterKeys", true)
+        if (bootSourceVia > 0) put("bootSourceVia", bootSourceVia)
     }
 
     /** Where the profile in use came from, for the diagnostics. */
@@ -103,7 +112,7 @@ class DeviceProfile(
         /** This model's entry in devices.json, ignoring the TV's own profile. */
         fun builtIn(context: Context): DeviceProfile? = runCatching {
             val json = context.assets.open("devices.json").bufferedReader().use { it.readText() }
-            match(json, Build.MODEL, buildMajor(), buildMinor())
+            match(json, Build.MODEL, buildMajor(), buildMinor(), Build.DEVICE)
         }.getOrNull()
 
         /** The TV's own profile as stored, or null when it uses the built-in one. */
@@ -125,12 +134,15 @@ class DeviceProfile(
         }
 
         /** The first entry of [json] (devices.json) for [model] whose firmware condition holds. */
-        fun match(json: String, model: String, buildMajor: Int, buildMinor: Int = 0): DeviceProfile? {
+        fun match(json: String, model: String, buildMajor: Int, buildMinor: Int = 0, device: String = ""): DeviceProfile? {
             val entries = JSONObject(json).getJSONArray("profiles")
             for (i in 0 until entries.length()) {
                 val entry = entries.getJSONObject(i)
                 val models = entry.getJSONArray("models")
                 if ((0 until models.length()).none { models.getString(it) == model }) continue
+                // Hisense calls every VIDAA TV "VIDAA_TV"; Build.DEVICE is its chip.
+                val devices = entry.optJSONArray("devices")
+                if (devices != null && (0 until devices.length()).none { devices.getString(it) == device }) continue
                 if (entry.has("buildMajorBelow") && buildMajor >= entry.getInt("buildMajorBelow")) continue
                 // "22.11": Mi TV 4 numbers its HDMI ports differently from firmware 22.11 on (#584).
                 if (entry.has("buildAtLeast")) {
@@ -158,6 +170,7 @@ class DeviceProfile(
                 ignoresScreenBrightness = o.optBoolean("ignoresScreenBrightness", false),
                 filterHomeAlways = o.optBoolean("filterHomeAlways", false),
                 neverFilterKeys = o.optBoolean("neverFilterKeys", false),
+                bootSourceVia = o.optInt("bootSourceVia", 0).coerceAtLeast(0),
             )
         }
 

@@ -103,7 +103,9 @@ class HomeActivity : Activity(), HomeView.Host {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
-        if (savedInstanceState == null && SystemClock.elapsedRealtime() < 3 * 60 * 1000L) openBootApp()
+        val justBooted = savedInstanceState == null && SystemClock.elapsedRealtime() < 3 * 60 * 1000L
+        // The sound first: its return to Android's source brings Home up, over an app opened before it.
+        if (!HisenseBootSound.start(this, handler) { if (justBooted && !isFinishing) openBootApp() } && justBooted) openBootApp()
     }
 
     /** The first builds kept Home's order as a JSON array in "lite"; LayoutStore keeps it its own way. */
@@ -120,9 +122,9 @@ class HomeActivity : Activity(), HomeView.Host {
         unregisterReceiver(connectivity)
         unregisterReceiver(battery)
         unregisterReceiver(clockSet)
+        unregisterReceiver(screenOff)
         hideSaver()
         proxy.stop()
-        unregisterReceiver(screenOff)
         PhoneServer.stop()
         work.shutdown()
         handler.removeCallbacksAndMessages(null)
@@ -190,9 +192,9 @@ class HomeActivity : Activity(), HomeView.Host {
 
     override fun onPause() {
         resumed = false
+        pausedAt = SystemClock.uptimeMillis()
         Kids.homeInFront = false
         handler.removeCallbacks(idle)
-        pausedAt = SystemClock.uptimeMillis()
         handler.removeCallbacks(weatherTick)
         hideSaver()
         // Back on Home the PIN is asked again (the full app relocks when an app opens).
@@ -215,26 +217,26 @@ class HomeActivity : Activity(), HomeView.Host {
             // An explicit Home wins over the brief "just switched" hold. The switch record is
             // kept, so onResume may put the Android picture back after a Lite-initiated pick.
             TclMs901Sources.homeRequested()
-            hideSaver()
-            closeAll()
             // Back in the recent apps starts Home too, with no Home key: Home stays as it was left
             // (the full app's broughtBackByRecents, issue #2098).
             if (Build.VERSION.SDK_INT >= 22 && !homeByComponent && !intent.hasExtra(EXTRA_FROM_HOME_KEY) &&
                 returnsFromRecents(referrer?.host, SystemClock.uptimeMillis(), awayFrom = pausedAt, screenOffAt = screenOffAt)
             ) return
+            hideSaver()
+            closeAll()
             home.reset()
             kidsChanged()
         }
     }
 
-    /** Keys whose press came here and which have not been lifted yet. */
-    private val keysDown = HashSet<Int>()
     private var pausedAt = Long.MIN_VALUE / 2
     private var screenOffAt = Long.MIN_VALUE / 2
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { screenOffAt = SystemClock.uptimeMillis() }
     }
 
+    /** Keys whose press came here and which have not been lifted yet. */
+    private val keysDown = HashSet<Int>()
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         resetIdle()

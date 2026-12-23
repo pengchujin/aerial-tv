@@ -52,6 +52,14 @@ class DeviceProfileTest {
         assertEquals("HDMI 1", DeviceProfile.match(json, "MiTV4-ANSM0", 23, 0)!!.labels[7])
     }
 
+    /** Every Hisense VIDAA TV is "VIDAA_TV"; only the MSD6A348 one boots without sound (#1880). */
+    @Test fun deviceConditionHolds() {
+        assertEquals(1281, DeviceProfile.match(json, "VIDAA_TV", 0, 0, "MSD6A348")!!.bootSourceVia)
+        assertNull(DeviceProfile.match(json, "VIDAA_TV", 0, 0, "MTK9652"))
+        assertEquals(1281, DeviceProfile.parse(DeviceProfile(bootSourceVia = 1281).toJson()).bootSourceVia)
+        assertFalse(DeviceProfile(bootSourceVia = 1281).isEmpty)
+    }
+
     @Test fun jsonRoundTrips() {
         val p = DeviceProfile(setOf(8, 3), mapOf(6 to "HDMI 1"), mapOf(6 to 23), mapOf(7 to 25), true, bootStockMs = 1500)
         val back = DeviceProfile.parse(JSONObject(p.toJson().toString()))
