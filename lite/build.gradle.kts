@@ -97,6 +97,7 @@ val copySources by tasks.registering(Copy::class) {
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/VendorBacklight.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/DeviceProfile.kt"))
     from(rootProject.file("app/src/main/java/app/orchard/tv/system/OutputDevice.kt"))
+    from(rootProject.file("app/src/main/java/app/orchard/tv/system/HomeReturn.kt"))
     into(sharedSources.map { it.dir("app/orchard/tv/lite") })
     // Into Lite's package; Compose's state and AndroidX's prefs.edit {} come from Lite's Shims.kt.
     filter { line ->

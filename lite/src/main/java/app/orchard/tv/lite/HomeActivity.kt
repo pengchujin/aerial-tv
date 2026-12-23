@@ -14,6 +14,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -95,6 +96,7 @@ class HomeActivity : Activity(), HomeView.Host {
         })
         @Suppress("DEPRECATION")
         registerReceiver(connectivity, IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION))
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         showBattery(registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         registerReceiver(clockSet, IntentFilter().apply {
             addAction(Intent.ACTION_DATE_CHANGED)
@@ -120,6 +122,7 @@ class HomeActivity : Activity(), HomeView.Host {
         unregisterReceiver(clockSet)
         hideSaver()
         proxy.stop()
+        unregisterReceiver(screenOff)
         PhoneServer.stop()
         work.shutdown()
         handler.removeCallbacksAndMessages(null)
@@ -189,6 +192,7 @@ class HomeActivity : Activity(), HomeView.Host {
         resumed = false
         Kids.homeInFront = false
         handler.removeCallbacks(idle)
+        pausedAt = SystemClock.uptimeMillis()
         handler.removeCallbacks(weatherTick)
         hideSaver()
         // Back on Home the PIN is asked again (the full app relocks when an app opens).
@@ -213,6 +217,11 @@ class HomeActivity : Activity(), HomeView.Host {
             TclMs901Sources.homeRequested()
             hideSaver()
             closeAll()
+            // Back in the recent apps starts Home too, with no Home key: Home stays as it was left
+            // (the full app's broughtBackByRecents, issue #2098).
+            if (Build.VERSION.SDK_INT >= 22 && !homeByComponent && !intent.hasExtra(EXTRA_FROM_HOME_KEY) &&
+                returnsFromRecents(referrer?.host, SystemClock.uptimeMillis(), awayFrom = pausedAt, screenOffAt = screenOffAt)
+            ) return
             home.reset()
             kidsChanged()
         }
@@ -220,6 +229,12 @@ class HomeActivity : Activity(), HomeView.Host {
 
     /** Keys whose press came here and which have not been lifted yet. */
     private val keysDown = HashSet<Int>()
+    private var pausedAt = Long.MIN_VALUE / 2
+    private var screenOffAt = Long.MIN_VALUE / 2
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { screenOffAt = SystemClock.uptimeMillis() }
+    }
+
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         resetIdle()
