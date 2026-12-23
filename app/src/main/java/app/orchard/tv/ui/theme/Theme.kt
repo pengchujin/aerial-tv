@@ -20,7 +20,16 @@ import app.orchard.tv.R
  * this too, so it stays as sharp as the text drawn live.
  */
 fun canvasDensity(metrics: android.util.DisplayMetrics): Float =
-    minOf(metrics.widthPixels, metrics.heightPixels * 16 / 9) / 960f
+    canvasDensity(metrics.widthPixels, metrics.heightPixels)
+
+/**
+ * The same whichever way up the window is: a box turned to portrait keeps the text and controls of
+ * its landscape. From the width alone a 1080×1920 window came to 1.125 where 1920×1080 is 2, so
+ * everything shrank there, but only when Aerial started or drew anew after the turn (HK1RBOX X50,
+ * issue #2093).
+ */
+fun canvasDensity(width: Int, height: Int): Float =
+    minOf(maxOf(width, height), minOf(width, height) * 16 / 9) / 960f
 
 /** tvOS dark appearance. Values follow Apple's system colors for the dark, elevated context. */
 object Palette {

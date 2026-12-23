@@ -44,6 +44,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
@@ -340,6 +341,8 @@ class MainActivity : ComponentActivity() {
             // designed on a 960×540 canvas, so it scales that canvas to whatever the panel is.
             val canvas = Density(
                 density = canvasDensity(resources.displayMetrics),
+            // Read again whenever the window changes size: the metrics alone are no Compose state.
+            LocalConfiguration.current
                 fontScale = LocalDensity.current.fontScale,
             )
             CompositionLocalProvider(LocalReducedMotion provides reducedMotion, LocalDensity provides canvas) {
