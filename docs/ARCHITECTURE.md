@@ -84,7 +84,7 @@ site/update/                        电视升级页二维码打开的页面：�
 ## 首页
 
 - **画布**：`MainActivity` 用 `LocalDensity` 把内容缩放到 960×540dp 的设计画布（`density = 屏幕宽 / 960`）。不同厂商的 1080p 屏幕 dpi 不同（小米 320，TCL 240），这样排版完全一致。Compose 里所有 dp/sp 都按这个画布理解。
-- **分辨率**：系统给 App 的界面多大，就按多大画（`ui/theme/Theme.kt` 的 `canvasDensity`：1080p 界面是 2，4K 界面是 4）。预先画好的位图也按它算：磁贴图是「聚焦放大后的磁贴」的实际像素（1080p 时 352×198，4K 时 704×396），壁纸按屏幕像素解码，界面超过 1080p 时每日精选下载必应的 UHD 图。大部分 4K 电视的界面其实是 1080p（Android TV 的 `config_maxUiWidth` = 1920）；只有厂商放开这个限制的电视才会拿到 4K 界面，这条路径在 Android 15 的 4K 模拟器（`Aerial4KUI`，非 TV 镜像，没有这个限制）上验证过。界面是 1080p 时分两种：
+- **分辨率**：系统给 App 的界面多大，就按多大画（`ui/theme/Theme.kt` 的 `canvasDensity`：1080p 界面是 2，4K 界面是 4；按长边和短边算，竖屏窗口和横屏一样大，#2093）。预先画好的位图也按它算：磁贴图是「聚焦放大后的磁贴」的实际像素（1080p 时 352×198，4K 时 704×396），壁纸按屏幕像素解码，界面超过 1080p 时每日精选下载必应的 UHD 图。大部分 4K 电视的界面其实是 1080p（Android TV 的 `config_maxUiWidth` = 1920）；只有厂商放开这个限制的电视才会拿到 4K 界面，这条路径在 Android 15 的 4K 模拟器（`Aerial4KUI`，非 TV 镜像，没有这个限制）上验证过。界面是 1080p 时分两种：
   - 显示模式也是 1080p（家里三台：TCL MT5879、小米 MFTR0、MFFU1 都只报 1920×1080 的模式）：系统按 1080p 合成，由电视硬件放大，App 画得再细也没用。
   - 显示模式是 4K、界面被压到 1080p（诊断报告里的 TCL 85T5M Plus #483、Sony BRAVIA AE2 #433、红米投影仪 5 Pro #504、腾讯极光盒子 7S #269、创维 75A6E #365；Google TV 的标准做法）：4K 模式只说明屏幕和视频是 4K，大多数电视芯片（Sony X90K 的 MT5895、上一代国产主流的 MT9653）界面层仍是 1080p，由硬件放大，画成 4K 只会多 4 倍的绘制量。1.51 按「显示模式至少是界面 2 倍」自动打开，Sony X90K（#645）控制中心和 App 页下滑掉帧、4K 屏保缩在左上角。1.52 起只在芯片声明了 4K 界面层（`ro.feature.graphics_4kui=true`，MT9655 / Pentonic 800）时自动打开，但 TCL 75Q10L 上实测这一层是 GPU 合成后照样按 1080p 送到面板，没变清楚还多耗半个核（#607），另一台 MT9655 TCL 开着它每帧 51 ms（#736），所以现在**不再自动打开**，只有 `--ez uhd_canvas true` 强制时 `ui/components/UhdCanvas.kt` 才把主页画成 4K（Android 10+，面板至少是界面 2 倍）：Compose 照常在 1080p 窗口里排版，按键和焦点不变，只是绘制录进一个放大 2 倍的 RenderNode，由单独的 HardwareRenderer 画进 `setFixedSize(3840, 2160)` 的 SurfaceView（media overlay，窗口本身不画东西）。图片按 2 倍解码（`Wallpapers.screenW/H`、`TileArtFactory`），每日精选因此下载 UHD 图。视频的 SurfaceView 不能放进去（会按 4K 缓冲的像素放大两倍），`FilmSlot` 把它留在窗口里、垫在界面层下面，并在界面层上清出它那一块；不在 4K 画布时 `FilmSlot` 只是包了一层的 SurfaceView。航拍暂停时取的那一帧、控制中心背后的主页截图仍是 1080p。
   - 卡顿退回（`UhdCanvas.Pace`）：启动 10 秒后，看主页动起来的帧（相隔 100ms 以内）：比上一帧晚 1.5 个刷新周期以上、并且是渲染器拖住的（syncAndDraw 占了 1/4 周期以上；主线程别处忙不算），记为晚到。每 120 帧里晚到三分之一，就记下「太慢」，下次启动按 1080p 画。ConfigReceiver `--ez uhd_canvas true|false` 强制开或关（强制开时不看芯片属性，只看面板是否至少是界面 2 倍，面板尺寸取显示模式、TCL 的 `ro.odm.tcl.panel_resolution`、海信的 `vendor.display-size` 里最大的，#1461；Q10L #607 那类显示模式是 1080p、靠 TCL 自己 4K UI 机制的电视，HWC 是否 1:1 送显未实测），`--es uhd_canvas auto` 回到自动并清掉「太慢」。诊断日志的 `display` 行写着 `uhd 2.0 (auto: …)` 或关掉的原因。
@@ -245,7 +245,7 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 
 ## 机型修正（system/DeviceProfile.kt）
 
-框架看不出来、只能按机型写的修正，以数据形式放在 `assets/devices.json`：按 `ro.product.model` 匹配，第一条命中的生效，`buildMajorBelow` 限定 `Build.DISPLAY` 第一个数字低于它的固件。字段：`hidden`（不显示的硬件编号）、`labels`（改名）、`xiaomiSources` / `xiaomiFallbackSources`（小米播放器的信号源编号，后者只在固件没有 `hdmiN_order` 时用）、`ignoresPictureBacklight`（有 `picture_backlight` 但不跟着变，亮度交给电视自己的滑块；`Brightness` 和 `MitvPanel` 都看它）。信号源按 TvInputInfo id 末尾的 `HWn` 编号。每条的 `note` 写明是哪台电视、哪个 issue 验证的。Lite 构建时复制 `DeviceProfile.kt` 和 `devices.json`。
+框架看不出来、只能按机型写的修正，以数据形式放在 `assets/devices.json`：按 `ro.product.model` 匹配，第一条命中的生效，`devices` 再限定 `ro.product.device`（海信都叫 VIDAA_TV，靠它分芯片，#1880），`buildMajorBelow` 限定 `Build.DISPLAY` 第一个数字低于它的固件。字段：`hidden`（不显示的硬件编号）、`labels`（改名）、`xiaomiSources` / `xiaomiFallbackSources`（小米播放器的信号源编号，后者只在固件没有 `hdmiN_order` 时用）、`ignoresPictureBacklight`（有 `picture_backlight` 但不跟着变，亮度交给电视自己的滑块；`Brightness` 和 `MitvPanel` 都看它）。信号源按 TvInputInfo id 末尾的 `HWn` 编号。每条的 `note` 写明是哪台电视、哪个 issue 验证的。Lite 构建时复制 `DeviceProfile.kt` 和 `devices.json`。
 
 **这台电视自己的修正**（`system` prefs 里的 `device_profile`）整段替换内置的那一条，所以 Agent 在电视上试出来的 JSON 原样就是要加进 `devices.json` 的内容。电视上没有修改它的界面：1.59 有过控制中心里的「校正信号源」，用户在上面不知道该选哪个编号，户主决定去掉（2026-10-27），适配只走 Agent 和提交诊断，不改变日常使用。
 
@@ -257,6 +257,8 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 `filterHomeAlways`（#684，红米投影仪 4 mt5873）：守护在屏幕亮着时一直过滤按键、自己处理主页键，不管前台是谁（不受安卓 12+ 只在 Aerial 前台时过滤、小米 `backOnPause` 的限制；手柄、鼠标、海信的例外照旧）。给按主页键会强停前台 App 的固件用，代价是按住音量只走一格，所以不内置进 `devices.json`，只在户主同意时用 ADB 写进这台电视。2026-11-11 起 Aerial 是默认桌面时也过滤（原来被「默认桌面不过滤」挡掉，酷开 8R39_K5C 写了无效，#1462）；2026-11-12 起 `onKeyEvent` 在默认桌面时也不再把 Home 交还系统（1.94 只开了过滤，Home 照样交回去，酷开照样闪）。
 
 `neverFilterKeys`（#115，乐视 X4-40 安卓 6）：守护完全不过滤按键（报告人对比：一次方向键跳 2–5 格，连系统设置的列表也跳，去掉过滤后正常），默认关、不进 devices.json，要户主同意后用 ADB 写。代价：主页键交给系统，先露一下原桌面，部分电视回 Aerial 要 5 秒。
+
+`bootSourceVia`（#1880，海信 HZ32E35A，安卓 4.4，只有 Lite 用）：每次冷启动切到这个海信信号源（1281 = HDMI1）停 3 秒再切回安卓（2562），把声音通路打开（Lite 的 `HisenseBootSound`）。安卓这边有没有声音看不出区别，只能按机型写。
 
 `ignoresScreenBrightness`（#895，酷开 5S09_A3）：`screen_brightness` 写得进、`mActualBacklight` 也跟着变，但面板不变；控制中心不画亮度条，改为打开电视的图像设置（`openPictureSettings`，老酷开是 `com.tianci.setting` 的图像与声音）。
 
@@ -293,6 +295,8 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 - 方向键、确认键由磁贴自己处理；长按确认键打开长按菜单。
 - 菜单键：焦点在 App 磁贴上时打开这个 App 的长按菜单（老遥控器长按确认键识别不出来，issue #28），其他时候开关控制中心。和长按一样，只在本磁贴上按下、抬起时才触发，抬起不会误选菜单的第一项。
 - `KEYCODE_TV_INPUT` 打开控制中心的信号源页；固件自己有信号源面板、又把键放给 Aerial 的电视上不接（TCL 面板、酷开 Quick Panel、装有 `com.tianci.system` 的天赐固件，#1468），免得两个面板一起出来。
+- 最近任务里按返回：SystemUI 会用和主页键一样的 intent 启动桌面。`returnsFromRecents` 按调用者（`getReferrer()` 是 `com.android.systemui`）、没有 `FROM_HOME_KEY`、Aerial 已离开前台 0.5 秒以上、中间没熄过屏来认，认出来就保持原位、不关文件夹（#2098，Lite 一样）。「homekey」广播分不出来，SystemUI 自己也发。在最近任务里按主页键，SystemUI 发的也是它，同样保持原位。
+- 迟到的按键（`LatePress`，#2091）：有无障碍服务不回应时，安卓每个键等 500 毫秒，松手排在后面，系统就补发连按。迟到 450 毫秒以上的按下，之后 400 毫秒内的连按丢掉；连续三次迟到，`HomeGuardService.keysComeLate` 记进诊断，守护要了按键却没收到时重新绑定一次。
 - 主页键 intent：带 HOME category、或 action 是 MAIN、或没有 action 且目标是 Aerial 自己（创维 7S77_M2 按 `persist.service.homepage.*` 直接启动首页，#1508；Aerial 自己启动首页都带 MAIN），都按「首页上按主页键」处理（两段式：从 App 回来先保持焦点，再按回第一个磁贴）。Lite 同。
 
 ## 触屏和鼠标（issue #60）
