@@ -29,6 +29,7 @@ import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.provider.Settings
@@ -100,6 +101,7 @@ import app.orchard.tv.system.KonkaSources
 import app.orchard.tv.system.HomeReopen
 import app.orchard.tv.system.LaunchFallback
 import app.orchard.tv.system.settingsLaunchIntent
+import app.orchard.tv.system.LatePress
 import app.orchard.tv.update.SelfCompile
 import app.orchard.tv.update.Updates
 import app.orchard.tv.weather.Weather
@@ -963,6 +965,11 @@ class MainActivity : ComponentActivity() {
             DiagLog.i("key ${KeyEvent.keyCodeToString(event.keyCode)} #${event.repeatCount} is the rest of the press that woke the dream")
             if (event.action == KeyEvent.ACTION_UP) { dreamWokeKey = -1; return true }
             if (event.repeatCount > 0) return true
+    private val latePress = LatePress(ViewConfiguration.getLongPressTimeout().toLong())
+
+    /** The late keys were looked into, once per Home; see HomeGuardService.keysComeLate. */
+    private var lateKeysLooked = false
+
             dreamWokeKey = -1 // a new press of the same key
         }
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
@@ -977,6 +984,13 @@ class MainActivity : ComponentActivity() {
         // after the next key had ended it: Back pressed to leave it toggled it on and off four
         // times in 1.5 s (XGIMI H6 4K, issue #1618, the reporter's diag log).
         if (event.action == KeyEvent.ACTION_DOWN) idleHandler.removeCallbacks(startAsked)
+        if (latePress.drops(event.action, event.keyCode, event.repeatCount, event.eventTime, SystemClock.uptimeMillis())) return true
+        if (latePress.inARow >= LATE_PRESSES && !lateKeysLooked &&
+            event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN && event.keyCode != KeyEvent.KEYCODE_VOLUME_MUTE
+        ) {
+            lateKeysLooked = true
+            HomeGuardService.keysComeLate(this)
+        }
         // A lift whose press never reached Aerial: Coocaa C10's hotkey service takes the press of
         // its focus and settings keys and lets only the lift through (issue #915, the reporter's
         // WindowManager log). In the screensaver that lift ends it as a press would.
@@ -1630,3 +1644,6 @@ class MainActivity : ComponentActivity() {
         @Volatile var dreamWokeKey = -1
     }
 }
+        /** Presses in a row 450 ms late before Home Guard looks at why; see LatePress. */
+        private const val LATE_PRESSES = 3
+

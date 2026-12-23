@@ -3416,6 +3416,27 @@ class HomeGuardService : AccessibilityService() {
             return true
         }
 
+        /**
+         * Three presses in a row reached Home about 500 ms late: a service that filters keys no
+         * longer answers Android (LatePress, issue #2091). Says in the diagnostics whether this
+         * guard still gets the keys. If it asks for them and gets none, it is the one Android waits
+         * for: bound anew, once per Home. If it gets them, it answers at once and another app's
+         * service holds them up, which is left alone.
+         */
+        fun keysComeLate(context: Context) {
+            val s = instance
+            val filtering = s?.serviceInfo?.flags?.and(AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS).let { it != null && it != 0 }
+            // The three presses took over a second to come: one the guard saw is this recent.
+            val seen = s != null && s.keySeen && SystemClock.elapsedRealtime() - s.keyAtElapsed < LATE_KEYS_SEEN_MS
+            DiagLog.i("guard: keys reach Home 500 ms late; bound=${s != null} filtering=$filtering, the guard gets them=$seen")
+            if (filtering && !seen) {
+                DiagLog.i("guard: asked for keys and gets none; binding it anew")
+                GuardSetup.restartAccessibility(context)
+            }
+        }
+
+        private const val LATE_KEYS_SEEN_MS = 2_000L
+
         fun diagnosticState(): String {
             val s = instance ?: return "Home Guard bound=false resumed=$aerialResumed"
             val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
