@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experimental Coocaa firmware mode integration. -->
+    <string name="coocaa_test_app_name">Aerial (тест Coocaa)</string>
+    <string name="coocaa_mode_title">Режим Aerial</string>
+    <string name="coocaa_mode_description">Открывать Aerial как отдельный режим ТВ.</string>
+    <string name="coocaa_mode_unavailable">Эта прошивка не поддерживает интеграцию.</string>
+    <string name="coocaa_mode_select_confirm">Запросить режим Aerial? Подтвердите вход на следующем экране.</string>
+    <string name="coocaa_mode_enter_confirm">Включить режим Aerial? Детские ограничения и упрощённый интерфейс не включаются.</string>
+    <string name="coocaa_mode_restore_confirm">Вернуться к обычному режиму ТВ?</string>
+    <string name="coocaa_mode_restore_check">Обычный режим подтверждён. Проверьте его после перезапуска перед удалением тестовой версии.</string>
+    <string name="coocaa_mode_failed">Не удалось подтвердить режим. Проверьте выбранный режим в настройках ТВ.</string>
+    <string name="cc_setup_title">@string/coocaa_mode_title</string>
+</resources>

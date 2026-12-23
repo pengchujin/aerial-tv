@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experimental Coocaa firmware mode integration. -->
+    <string name="coocaa_mode_name" translatable="false">OrchardAerialMode</string>
+    <string name="coocaa_test_app_name">Aerial (Coocaa test)</string>
+    <string name="coocaa_mode_title">Aerial native mode</string>
+    <string name="coocaa_mode_description">Open Aerial as an independent TV mode.</string>
+    <string name="coocaa_mode_unavailable">Native mode is not supported on this firmware.</string>
+    <string name="coocaa_mode_select_confirm">Request the native Aerial mode? Confirm entry on the next screen.</string>
+    <string name="coocaa_mode_enter_confirm">Activate Aerial as the native TV mode? This does not enable child or elder restrictions.</string>
+    <string name="coocaa_mode_restore_confirm">Return to the original normal TV mode?</string>
+    <string name="coocaa_mode_restore_check">Normal mode reported. Verify it survives a restart before uninstalling this test build.</string>
+    <string name="coocaa_mode_failed">Native mode could not be confirmed. Check the selected mode in the TV settings.</string>
+    <string name="cc_setup_title">@string/coocaa_mode_title</string>
+</resources>

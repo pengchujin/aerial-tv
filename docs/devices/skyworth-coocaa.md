@@ -312,3 +312,86 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 原桌面是京东的 `com.jd.tvos.launcher`，HOME 是 `ui.activity.TvEntryActivity`。重启后固件把 HOME 解析改回京东桌面，`set-home-activity` 能改回来，但每次重启都要再设。
 - 按主页键：系统（uid 1000）20–42 ms 内按组件启动 TvEntryActivity，不经过 HOME 解析，只能靠守护拉回。拉回后京东自己的进程（uid 10021）有时在 16–307 ms 内再起 `.MainActivity`、`ui.activity.elder.ElderMainActivity`（长辈模式），守护把它们当成用户打开的 App，停在长辈模式桌面直到下次按键（5 次里 3 次）。main 上（未发版）把这两个界面加进 `HOME_SCREENS_BEHIND_TRAMPOLINES`，没有真机验证。
 - `filterHomeAlways` 在这台更糟：按主页键落到长辈模式桌面、12 秒不回。不要开。
+
+## 创维 77S81（8N32_S81，Android 8.0）原厂 Aerial 模式实验
+
+部分酷开固件开机或唤醒时通过显式组件启动桌面，Android 默认 HOME 选项管不到这条路径。
+在 77S81 的控制中心 V1.7.70(rel_2506031349) 上，可以让固件发现一个单独的 Aerial 模式。
+需要验证的关键场景是 Aerial 进程已被清理时，固件能否按保存的选择再次启动入口。
+
+### 构建与选择
+
+运行 `./gradlew -PcoocaaMode :app:assembleCoocaaRelease`。产物位于
+`app/build/outputs/apk/coocaa/release/`。实验包 `app.orchard.tv.coocaatest` 使用独立数据目录。
+standard、guard 和 lite 都不登记该模式。原版桌面守护仍可能接管画面，判断实验结果时要核对实际前台包名。
+只在上述机型和控制中心版本上试用。安装即可让固件扫描到 XML，运行时的兼容性检查只能阻止后续操作。
+
+1. 先记录原厂模式、原有 HOME 和守护状态，以及 `persist.service.model.pkg`、`.cls`、`.name` 三项。
+   未配对的自定义模式请先经原厂退出流程回到普通模式，确认能恢复原先选择。
+2. 在实验版控制中心选择「Aerial 原厂模式」。先确认请求切换，再在原厂启动的入口确认进入。
+   儿童、长辈、未知或有冲突的模式不允许直接切换。不要修改原厂验证或 PIN。
+3. 退出时再次打开该菜单，选择恢复普通模式。也可以从电视原厂模式菜单切回普通模式。
+   核对三项均已清空、普通首页能打开、重启仍保持后再卸载。未确认时保留入口，避免固件指向已卸载组件。
+   通用 `tools/restore.sh` 面向正式包，不处理这个独立实验包。
+
+### 从另一个独立模式直接切入
+
+默认只从普通模式进入。个人构建可在上述命令中追加
+`'-PcoocaaPeer=LocalVideoMode|local.example.video|local.example.video.Entry'`。
+依次填写自建模式的内部名称、包名和入口类全名。这里的包名指登记模式的入口程序，和最终播放视频的应用可以不同。
+
+仅允许一个指定的本地入口。用户确认时再次核对当前模式、唯一登记项、未锁定状态和三项持久属性。
+任一项不符就停止。儿童、长辈及其他未知模式不能直接切入。反向切换需要对方入口也接受 Aerial。
+恢复操作仍回到普通模式。直接切换尚待实机验证。
+
+### 固件交互
+
+- 控制中心扫描应用元数据 `com.coocaa.os.multimodel.MODEL_REGISTER`，从 XML 读取
+  `OrchardAerialMode` 和 `CoocaaModeActivity`。选择时由原厂检查能否退出当前模式。
+- 入口等待用户解锁，再检查系统服务、版本和接口标识。控制中心在工作线程初始化数据，
+  因此对缺失的初始快照做有限次只读重试。选择标记本身不能授权修改，进入时还须用户确认。
+- 首次进入通过 `notifyEnterModel` 上报自己的组件。切换和恢复都核对服务当前模式和三项持久属性，
+  不直接写属性。读取失败或超时不能推断已经回滚。已处于本模式时只确认身份并请求打开 Aerial。
+- 原厂入口也可能被 Home 触发，不能据此推断系统刚唤醒。沿用 Aerial 现有的「开机时打开」逻辑。
+
+### 开发者扩展：让独立模式直达指定应用
+
+只想在开机时打开某个应用，优先在 Aerial 中长按该应用，选择「开机时打开」。
+若希望**每次进入这个原厂模式**都直接打开指定应用，可在个人构建中保留上面的登记、确认和恢复流程，
+只改变 `NativeModePage.openAerial()` 在确认模式后的启动目标。不要把 XML 中的 `targetClass`
+改成第三方 Activity，否则原厂会把它当成登记包内的组件，且目标应用不会执行本模式的确认流程。
+
+以下示例可替换该方法中启动 Aerial 的 `runCatching` 语句及其成功、失败分支。
+一般只需修改 `targetPackage` 的值。这里填已安装应用的 **Android 包名**，桌面显示名可能会重名或随语言变化。
+
+```kotlin
+val targetPackage = "com.example.tv" // Replace with the installed app's package name.
+val opened = !Restricted.active && !AerialSettings.locked && targetPackage != packageName &&
+    runCatching {
+        val launch = packageManager.getLeanbackLaunchIntentForPackage(targetPackage)
+            ?: packageManager.getLaunchIntentForPackage(targetPackage)
+            ?: return@runCatching false
+        if (launch.component?.packageName != targetPackage) return@runCatching false
+        startActivity(launch)
+        true
+    }.getOrDefault(false)
+if (!opened && runCatching { startActivity(MainActivity.bringBackIntent(this)) }.isFailure) {
+    fail("AERIAL_START_FAILED")
+    return
+}
+finish()
+```
+
+没有公开启动入口、应用被禁用或启动请求被拒时，示例会尝试回到 Aerial。系统接受请求后应用自身启动失败，
+仍需看实际前台。不要从外部 Intent 接收任意包名。Home 也可能再次打开目标应用，需要保留可达的原厂退出路径。
+此示例仅供开发者参考，实验 APK 未内置第三方应用跳转或新的目标选择器。
+
+### 验证范围
+
+同机的独立入口原型已观察到首次登记和强停后的短待机重新进入。重启后目标应用在前台且三项保留，
+但缺少该次入口回执。77S81 用户另在带本机诊断的 Aerial 实验版上观察到两个独立模式共存，
+经普通模式可分别进入。按包名解析的示例、直接互切以及 Aerial 长待机和重启恢复仍待验证。
+
+Aerial 实机验收需要同时记录模式、三项属性、入口时间、稳定前台和启动标识，覆盖强停、短待机、长待机、
+有无广告和跳过广告、整机重启、Home 与返回、切回普通模式、退出后卸载，以及原厂设置直接卸载的回退行为。
+保留原厂验证与其他模式，确认其仍可正常进入和退出。其他型号及控制中心版本尚未验证。

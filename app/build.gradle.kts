@@ -45,6 +45,24 @@ android {
             dimension = "home"
             versionNameSuffix = "-guard"
         }
+        // Opt-in experimental build; never participates in the ordinary release matrix.
+        if (project.hasProperty("coocaaMode")) {
+            create("coocaa") {
+                dimension = "home"
+                applicationIdSuffix = ".coocaatest"
+                versionNameSuffix = "-coocaa-test"
+                // One optional, explicitly paired local mode. Do not accept a peer from an Intent.
+                val peer = project.findProperty("coocaaPeer")?.toString().orEmpty()
+                if (peer.isNotEmpty()) {
+                    val fields = peer.split('|')
+                    require(fields.size == 3 && fields.all { it.matches(Regex("[A-Za-z][A-Za-z0-9_.]*")) } &&
+                        fields[1].startsWith("local.") && fields[2].startsWith(fields[1] + ".")) {
+                        "Expected coocaaPeer=ModeName|local.package.name|local.package.name.Entry"
+                    }
+                }
+                buildConfigField("String", "COOCAA_PEER", "\"$peer\"")
+            }
+        }
     }
 
     // The TVs only accept updates signed with the key Aerial was first installed with. That key

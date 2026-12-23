@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experimental Coocaa firmware mode integration. -->
+    <string name="coocaa_test_app_name">Aerial (Coocaa сынағы)</string>
+    <string name="coocaa_mode_title">Aerial режимі</string>
+    <string name="coocaa_mode_description">Aerial қолданбасын жеке теледидар режимі ретінде ашу.</string>
+    <string name="coocaa_mode_unavailable">Бұл микробағдарлама біріктіруді қолдамайды.</string>
+    <string name="coocaa_mode_select_confirm">Aerial режиміне ауысуды сұрау керек пе? Келесі экранда растаңыз.</string>
+    <string name="coocaa_mode_enter_confirm">Aerial режимін қосу керек пе? Балалар шектеулері мен жеңілдетілген интерфейс қосылмайды.</string>
+    <string name="coocaa_mode_restore_confirm">Теледидардың қалыпты режиміне қайту керек пе?</string>
+    <string name="coocaa_mode_restore_check">Қалыпты режим расталды. Сынақ нұсқасын жоймас бұрын қайта іске қосып тексеріңіз.</string>
+    <string name="coocaa_mode_failed">Режимді растау мүмкін болмады. Теледидар параметрлерінен таңдалған режимді тексеріңіз.</string>
+    <string name="cc_setup_title">@string/coocaa_mode_title</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<modelsettings>
+    <model modelName="@string/coocaa_mode_name"
+        modelEntryName="@string/coocaa_mode_title"
+        modelDesc="@string/coocaa_mode_description"
+        modelIcon="@drawable/coocaa_mode_icon"
+        isNeedVerifyLocked="false"
+        version="1">
+        <intent targetClass="app.orchard.tv.system.CoocaaModeActivity">
+            <param name="app.orchard.tv.NATIVE_MODE_SELECTED" value="1" />
+        </intent>
+    </model>
+</modelsettings>

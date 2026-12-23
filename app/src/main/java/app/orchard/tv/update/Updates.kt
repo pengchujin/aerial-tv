@@ -87,6 +87,7 @@ object Updates {
     private var checker: UpdateCheck? = null
 
     fun init(context: Context) {
+        if (app.orchard.tv.BuildConfig.FLAVOR == "coocaa") return
         if (started) return
         started = true
         appContext = context.applicationContext

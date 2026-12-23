@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experimental Coocaa firmware mode integration. -->
+    <string name="coocaa_test_app_name">Aerial（酷开实验版）</string>
+    <string name="coocaa_mode_title">Aerial 原厂模式</string>
+    <string name="coocaa_mode_description">以独立电视模式打开 Aerial。</string>
+    <string name="coocaa_mode_unavailable">当前固件不支持此原厂模式适配。</string>
+    <string name="coocaa_mode_select_confirm">请求切换到 Aerial 模式？请在下一页确认进入。</string>
+    <string name="coocaa_mode_enter_confirm">确认启用 Aerial 原厂模式？不会开启儿童或长辈限制。</string>
+    <string name="coocaa_mode_restore_confirm">恢复原厂普通模式？</string>
+    <string name="coocaa_mode_restore_check">已读到普通模式。请验证重启后仍保持，再卸载实验版。</string>
+    <string name="coocaa_mode_failed">无法确认原厂模式。请在电视设置中检查当前模式。</string>
+    <string name="cc_setup_title">@string/coocaa_mode_title</string>
+</resources>

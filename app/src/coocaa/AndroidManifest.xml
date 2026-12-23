@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <application android:label="@string/coocaa_test_app_name" tools:replace="android:label">
+        <!-- This build isolates the native mode mechanism from all existing revival paths. -->
+        <receiver android:name=".guard.BootReceiver" android:enabled="false" />
+        <receiver android:name=".guard.ConfigReceiver" android:enabled="false" />
+        <service android:name=".guard.HomeGuardService" android:enabled="false" />
+        <service android:name=".guard.RevivalListener" android:enabled="false" />
+        <service android:name=".guard.RevivalSyncService" android:enabled="false" />
+        <service android:name=".guard.RevivalAccountService" android:enabled="false" />
+        <meta-data android:name="com.coocaa.os.multimodel.MODEL_REGISTER"
+            android:resource="@xml/coocaa_mode" />
+        <activity android:name=".system.CoocaaModeSetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+        <activity android:name=".system.CoocaaModeActivity"
+            android:exported="true"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.coocaamode" />
+    </application>
+</manifest>

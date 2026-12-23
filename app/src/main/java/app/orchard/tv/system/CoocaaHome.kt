@@ -67,7 +67,7 @@ object CoocaaHome {
         Regex("""name="DEFAULT_HOMEPAGE"\s+value="([^"]+)"""").find(file.readText())?.groupValues?.get(1)
     }.getOrNull()
 
-    private fun property(key: String): String? = runCatching {
+    internal fun property(key: String): String? = runCatching {
         Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as String
     }.getOrNull()
 }

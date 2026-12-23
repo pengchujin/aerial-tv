@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experimental Coocaa firmware mode integration. -->
+    <string name="coocaa_test_app_name">Aerial (тест Coocaa)</string>
+    <string name="coocaa_mode_title">Режим Aerial</string>
+    <string name="coocaa_mode_description">Відкривати Aerial як окремий режим ТБ.</string>
+    <string name="coocaa_mode_unavailable">Ця прошивка не підтримує інтеграцію.</string>
+    <string name="coocaa_mode_select_confirm">Запросити режим Aerial? Підтвердьте вхід на наступному екрані.</string>
+    <string name="coocaa_mode_enter_confirm">Увімкнути режим Aerial? Дитячі обмеження та спрощений інтерфейс не вмикаються.</string>
+    <string name="coocaa_mode_restore_confirm">Повернутися до звичайного режиму ТБ?</string>
+    <string name="coocaa_mode_restore_check">Звичайний режим підтверджено. Перевірте його після перезапуску перед видаленням тестової версії.</string>
+    <string name="coocaa_mode_failed">Не вдалося підтвердити режим. Перевірте вибраний режим у налаштуваннях ТБ.</string>
+    <string name="cc_setup_title">@string/coocaa_mode_title</string>
+</resources>

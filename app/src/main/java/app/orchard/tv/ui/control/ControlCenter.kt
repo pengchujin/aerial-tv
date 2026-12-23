@@ -411,7 +411,13 @@ private fun MainPage(
         }
 
         // Installed from the APK alone: how to finish, on the TV or with a computer.
-        if (vm.homeStatus == HomeStatus.NotDefault) {
+        if (BuildConfig.FLAVOR == "coocaa") {
+            MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_title), onClick = {
+                vm.whenUnlocked {
+                    onOpen(android.content.Intent().setClassName(context.packageName, "app.orchard.tv.system.CoocaaModeSetupActivity"))
+                }
+            }, trailing = "›")
+        } else if (vm.homeStatus == HomeStatus.NotDefault) {
             MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_title), onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Setup) }, trailing = "›")
         }
 

@@ -969,6 +969,7 @@ object GuardSetup {
     }
 
     fun ensureEnabled(context: Context): Boolean {
+        if (app.orchard.tv.BuildConfig.FLAVOR == "coocaa") return false
         ensureAdb(context)
         watchEnabledList(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return false
