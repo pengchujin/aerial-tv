@@ -1181,6 +1181,7 @@ class MainActivity : ComponentActivity() {
                 }
             }, FALLBACK_FOCUS_MS)
         }
+        DroidlogicTvControl.homeInFront()
         GuardSetup.rebindForJmgoKeys(this)
         if (HisenseSources.switchesThroughTransition(this)) {
             idleHandler.removeCallbacks(releaseInput)

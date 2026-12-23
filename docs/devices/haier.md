@@ -34,4 +34,5 @@ TvInputManager 没有 HDMI。遥控器切到 HDMI 后前台是 `com.haier.tv.men
 ## 海尔 HRA962（tl1，Amlogic，安卓 9，#1786，报告人实测）
 
 - 2.32 起信号源键和「设置」正常，但 HDMI 磁贴仍然只会重新进当前的输入：这一版的海尔信号源页不看我们传的参数。
-- 系统里有 Amlogic 的 `com.droidlogic.app.tv.TvControlManager`（共享库 `droidlogic.tv.software.core`）。main 上（未发版）Aerial 可选声明了这个库，从 ADB 能试：`ConfigReceiver --ez droidlogic_probe true` 列出输入和 `SourceInput` 的取值，`--es droidlogic_source HDMI2` 调 `SetSourceInput`，结果写回广播。磁贴没改，等报告人试出 `SetSourceInput` 能不能用（tvserver 可能会检查调用者）再决定。
+- 系统里有 Amlogic 的 `com.droidlogic.app.tv.TvControlManager`（共享库 `droidlogic.tv.software.core`）。Aerial 可选声明了这个库，从 ADB 能试：`ConfigReceiver --ez droidlogic_probe true` 列出输入和 `SourceInput` 的取值，`--es droidlogic_source HDMI2` 调 `SetSourceInput`，结果写回广播。报告人实测普通 App 能调。
+- 顺序很要紧：信号源页打开约 0.5 秒后会自己调一次台，调到它记着的那个输入。2.34 先切再开页，被它盖掉，磁贴还是进原来的输入；页面已经打开时再切就能停住（报告人的两份日志）。2.34 之后改成先开页，1.2 秒后切，再过 1.5 秒看一眼、不对就再切一次；中途回到桌面或又点了别的输入就停手（`DroidlogicTvControl.openHaier`）。手上没有海尔，等报告人确认。

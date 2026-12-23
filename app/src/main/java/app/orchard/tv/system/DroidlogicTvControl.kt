@@ -3,8 +3,6 @@ package app.orchard.tv.system
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 
 /**
@@ -61,32 +59,51 @@ internal object DroidlogicTvControl {
     }
 
     /**
-     * An input opened through Haier's source page (SystemProbe's haierRoute): the input is switched
-     * first, then the page opens and tunes it, as the page plays whatever input is current. The
-     * page alone reopened the same input from every tile (Haier HRA962X2_2G_ALI6G_A, tl1, Android
-     * 9, issue #1786); switched first, it tuned HDMI2 (the reporter's ADB, 2.33). SourceInput's
-     * constants run in the firmware's hardware order, HDMI1 = 5 for Hdmi1InputService/HW5, HDMI2 =
-     * 6, HDMI3 = 7 (the reporter's table), so the page's sourceid picks the constant. True when it
-     * took the intent; the page opens whatever the switch said. Not tried on HRA982 (#2041), which
-     * opens the same page and is Amlogic too.
+     * An input opened through Haier's source page (SystemProbe's haierRoute): the page opens, and
+     * once it has tuned the input it remembers, the TV is switched to the one asked for. The page
+     * alone reopened the same input from every tile (Haier HRA962X2_2G_ALI6G_A, tl1, Android 9,
+     * issue #1786). Switched just before the page opened (2.34), the TV went back: the page tuned
+     * its own input 0.5 s after it was started, whatever was current. With the page already open,
+     * a switch held (both from the reporter's logs). SourceInput's constants run in the firmware's
+     * hardware order, HDMI1 = 5 for Hdmi1InputService/HW5, HDMI2 = 6, HDMI3 = 7 (the reporter's
+     * table), so the page's sourceid picks the constant. True when it took the intent. Not tried
+     * on HRA982 (#2041), which opens the same page and is Amlogic too.
      */
     fun openHaier(context: Context, intent: Intent): Boolean {
         if (intent.component != HAIER_ROOT) return false
         val hw = intent.getIntExtra("sourceid", -1).takeIf { it >= 0 } ?: return false
         if (!present()) return false
+        context.startActivity(intent)
+        val pick = ++picks
         Thread({
-            switchToHardware(hw)
-            Handler(Looper.getMainLooper()).post { runCatching { context.startActivity(intent) } }
+            Thread.sleep(PAGE_TUNES_MS)
+            // A slower page than the reporter's tunes after the first switch: look once more.
+            if (pick == picks) switchToHardware(hw)
+            Thread.sleep(LOOK_AGAIN_MS)
+            if (pick == picks) switchToHardware(hw)
         }, "AerialDroidlogic").start()
         return true
     }
+
+    /** Counts the inputs opened: a later choice, or Home, ends the switching of an earlier one. */
+    @Volatile private var picks = 0
+
+    /** Home is in front again: nothing more is switched beneath it. */
+    fun homeInFront() { picks++ }
+
+    /** From starting the page to its own tune: 0.51 s, picture at 0.92 s, in the reporter's log. */
+    private const val PAGE_TUNES_MS = 1_200L
+    private const val LOOK_AGAIN_MS = 1_500L
 
     private fun switchToHardware(hw: Int): String = runCatching {
         val type = Class.forName(CLASS)
         val input = sourceType(type).enumConstants?.getOrNull(hw)?.takeIf { "$it".startsWith("HDMI") }
             ?: return "no HDMI SourceInput at $hw".also { DiagLog.i("droidlogic: $it") }
+        val manager = type.getMethod("getInstance").invoke(null)
+        val current = runCatching { type.getMethod("GetCurrentSourceInput").invoke(manager) }.getOrNull()
+        if (current == hw) return "already on $input".also { DiagLog.i("droidlogic: $it") }
         switchTo("$input")
-    }.getOrElse { "SetSourceInput at $hw: ${cause(it)}" }
+    }.getOrElse { "SetSourceInput at $hw: ${cause(it)}".also { why -> DiagLog.i("droidlogic: $why") } }
 
     private val HAIER_ROOT = ComponentName("com.haier.tv.menusetting", "com.haier.tv.menusetting.RootActivity")
 
