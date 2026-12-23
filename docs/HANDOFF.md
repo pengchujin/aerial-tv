@@ -2,7 +2,17 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-23 巡检，没发版，改动都在 main 上）
+## 现状（2026-12-23 2.35 发版）
+
+- **2.35（versionCode 197）+ Aerial Lite 1.55（57），2026-12-23 发布**（[v2.35](https://github.com/pengchujin/aerial-tv/releases/tag/v2.35)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard、guard、Lite 单测全过。
+  - 小米 MFTR0：`install-multiple -r` + APK 里的 31.dm，`speed-profile / install-dm`。注意：.dm 要和 APK 同名（`x.apk` + `x.dm`），不同名时 adb 照样报 Success，但没带上编译数据，装完是 `verify`（这次第一遍就是这样，改成同名重装才好）。selftest（INPUTS=1）：守护正常，从设置 0.3 s 回 Aerial，信号源打开了 7 个（第 8 个是隐藏的）。
+  - TCL MT5879：`tcast-push.py` 推 guard 包，截图确认焦点在「同意」后才确定，然后 compile speed。两个 walleve 服务、守护、AerialDream 都在。selftest（INPUTS=1）：守护正常，从浏览器 0.3 s 回 Aerial，7 个信号源。
+  - 两台 `logcat -b crash` 里都没有 Aerial，装的 APK 和 Release 的 MD5 一致。屏保接力只在发版前的测试包（196）上录过屏，正式包没有再录。
+  - 官网已部署：两个域名的 version.txt 是 v2.35，notes.json 第一条是 2.35，三个 APK 的 MD5 和 Release 一致，`/diag/aerial-710.apk` 还在。
+  - #2098 #2091 #2093 #2095 #1786 #1880 贴了发布链接（`local/triage/release-2.35-posts.py`），issue 留着等确认。
+  - 两台现在装的都是正式包 2.35（197）。**下次发版 versionCode ≥ 198，Lite ≥ 58。**
+
+## 现状（2026-12-23 巡检，已随 2.35 发布）
 
 - 全量巡检：归类在 `local/triage/2026-12-23-full.md`，回复 `replies-2026-12-23.py`（33 条，`posted-2026-12-23.txt`）。关了 16 个：#2059（用户确认正常，MiTV4C 进了 README 机型表）、#2099（`com.acplus.tv`，别人改的 App，不是 Aerial），以及 14 个最后是维护者、满 10 天没消息的（#2015 #2009 #2006 #2001 #2000 #1998 #1992 #1988 #1987 #1985 #1981 #1979 #1963 #1910）。
 - **PR**：合了 #2102（航拍静图更新后不再叠着旧图淡入）。没合：#2094（按 `Build.DEVICE` 写死 MT5879 改用 TextureView，独立改动没上过电视，要掉帧数据）；#2103（缩放转场）、#2104（平滑 / 增强交接）是功能，留到功能轮次，只看了说明，没细审代码。
@@ -18,7 +28,6 @@
   - 小米 MFTR0：2.35-test（196）standard + 31.dm，`speed-profile / install-dm`。selftest 通过（从设置 0.2 s 回 Aerial，信号源打开了 7 个，第 8 个是隐藏的）。照片屏保进出、从设置返回、打开最近任务录屏 447 帧，没有黑帧，crash 里没有 Aerial。
   - TCL MT5879：2.35-test-guard（196），`tcast-push.py` 推送，截图确认焦点在「同意」后才确定，compile speed；两个 walleve 服务、守护、AerialDream 都在。selftest 通过（从浏览器 0.3 s 回 Aerial，7 个信号源）。航拍壁纸下离开再回来、进出屏保录了 73 帧，没有黑帧，没看到旧静图淡入，crash 里没有 Aerial。录屏时日志有 `ERROR_CODE_TIMEOUT` 和一次「dropped 143 frames … still glass」，没有不录屏时的对照；后者只到 Aerial 进程重启为止。
 - **没在真机上验证的**：#1786 #1880 #2091 #2095 #2093 #2098 的报告人机型手上都没有；#2095 只有单元测试，#1880 的切源流程没在任何设备上跑过。
-- 两台现在装的是没提交的测试包 2.35-test（196）。**下次发版 versionCode ≥ 197，Lite ≥ 57（Lite 改了，要一起发）。**
 - 在等用户：#2085（覆盖安装后过滤不生效，要 `Home Guard bound …` 那行；对方把服务拿出再放回也没用，所以没照建议做「重绑时刷新过滤」）、#2101（当贝 X9 Pro 安装确认页不出来，要守护关掉的对比）、#2096（乐视 MAX5-65，没写问题）、#2100（索尼手机畅联的组件名）、#2069（下次更新死机的 dropbox）、#2079（亮度诊断）。
 
 ## 现状（2026-12-21 2.34 发版）
