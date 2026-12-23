@@ -268,6 +268,12 @@
     <string name="st_play">播放</string>
     <string name="st_play_still">静止时</string>
     <string name="st_play_always">一直</string>
+    <string name="st_aerial_return">恢复播放</string>
+    <string name="st_return_standard">标准</string>
+    <string name="st_return_smooth">平滑</string>
+    <string name="st_return_enhanced">增强</string>
+    <string name="st_return_enhanced_hint">桌面被遮住后，从本地缓存准备一帧，让 1080p 航拍有机会更早动起来。可能增加处理器和内存占用。</string>
+    <string name="st_aerial_return_hint">从 App 回到桌面时，先从静态画面过渡到视频首帧，再继续播放。仅适用于 1080p 航拍壁纸，画面可能稍晚开始移动。</string>
     <string name="st_play_hint">静止时：在第一排（双排时前两排）停 10 秒后播放，按键停下。一直：按键不停，背景压暗一点；再往下进入其余 App 时停下。</string>
     <string name="ss_show_time">时间</string>
     <string name="ss_show_time_hint">航拍和照片屏保上的时间。时间和地名会不时挪一点位置，避免烧屏。</string>

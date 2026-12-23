@@ -261,6 +261,12 @@
     <string name="st_play">Ойнату</string>
     <string name="st_play_still">Тыныштықта</string>
     <string name="st_play_always">Әрдайым</string>
+    <string name="st_aerial_return">Жалғастыру</string>
+    <string name="st_return_standard">Қалыпты</string>
+    <string name="st_return_smooth">Бірқалыпты</string>
+    <string name="st_return_enhanced">Жедел</string>
+    <string name="st_return_enhanced_hint">Басты экран жасырылғанда 1080p бейнені ертерек бастау үшін кэштен бір кадр дайындалады. Процессор мен жадқа қосымша жүктеме түсуі мүмкін.</string>
+    <string name="st_aerial_return_hint">Қолданбадан оралғанда сурет бейненің алғашқы кадрына біртіндеп ауысып, бейне жалғасады. Тек 1080p әуе түсірілімі тұсқағаздарына арналған. Қозғалыс сәл кеш басталуы мүмкін.</string>
     <string name="st_play_hint">Тыныштықта: жоғарғы қатарда (екі қатарлы көріністе — екеуінің кез келгенінде) 10 секундтан кейін; кез келген түйме тоқтатады. Әрдайым: түймелер тоқтатпайды, фон сәл күңгірттенеді; төмендегі қолданбаларға өткенде тоқтайды.</string>
     <string name="ss_show_time">Уақыт</string>
     <string name="ss_show_time_hint">Аэрожиын және фото экран қорғауыштарындағы уақыт. Экран күйіп қалмас үшін уақыт пен орын атауы анда-санда сәл жылжиды.</string>

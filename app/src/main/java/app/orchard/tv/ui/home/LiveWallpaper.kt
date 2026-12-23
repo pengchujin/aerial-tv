@@ -46,8 +46,10 @@ import app.orchard.tv.wallpaper.Aerials
 import app.orchard.tv.wallpaper.ScreensaverMode
 import app.orchard.tv.wallpaper.Wallpapers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -204,6 +206,11 @@ fun LiveWallpaper(
     // 2026-10-29), 1-3 s each time on TCL MT5879 (issue #1238); now the frame is decoded behind the
     // app (catchUp), and where it is not in time the film goes on from the picture (goOnFromPicture).
     var pictureStale by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var preparation by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    var returning by remember { mutableStateOf<AerialReturn?>(null) }
+    fun smoothReturn() = AerialSettings.smoothAerialReturn && surface != null && AerialFormats.forWallpaper(context) == AerialQuality.Hd
 
     fun release() {
         reader.close()
@@ -218,6 +225,7 @@ fun LiveWallpaper(
         live.film = null
         live.stopped = false
         showing = false
+        ready = false
         decoderName = null
         decoderHasFrame = false
         Wallpapers.dropFilmFrost()
@@ -250,7 +258,7 @@ fun LiveWallpaper(
         DiagLog.i("wallpaper film: $name let go ${if (drawn) "after its first frame" else "with no frame"}, held ${android.os.SystemClock.elapsedRealtime() - started} ms")
     }
 
-    fun open(): ExoPlayer {
+    fun open(still: AerialReturn?): ExoPlayer {
         val quality = AerialFormats.forWallpaper(context)
         // Where it was let go (into an app, or a screensaver's films), else the picture's own
         // moment; then the other films kept (AerialSet), in the order the screensaver plays them.
@@ -265,6 +273,10 @@ fun LiveWallpaper(
             // (Media3's default, only where the change is seamless), TCL MT5879 went from 60 to
             // 120 Hz for a 29.97 fps film, and every frame of Home had 8.3 ms instead of 16.7.
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            still?.prepared?.let { target ->
+                // Media3 calls this on the playback thread. Only latch the very first PTS.
+                setVideoFrameMetadataListener { pts, _, _, _ -> target.noteFirst(pts) }
+            }
             decoderName = null
             decoderHasFrame = false
             addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
@@ -278,6 +290,10 @@ fun LiveWallpaper(
                 }
             })
             addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    ready = playbackState == Player.STATE_READY
+                }
+
                 override fun onRenderedFirstFrame() {
                     decoderHasFrame = true
                     rendered = true
@@ -440,12 +456,33 @@ fun LiveWallpaper(
      */
     suspend fun leaveOnPicture(p: ExoPlayer) {
         p.pause()
+        returning = null
         val film = p.currentMediaItem?.mediaId ?: return
         val at = p.currentPosition
         val started = android.os.SystemClock.elapsedRealtime()
+        val smooth = smoothReturn()
+        val duration = if (smooth) p.duration else C.TIME_UNSET
+        if (smooth && AerialSettings.enhancedReturn) {
+            // ON_STOP may cancel this effect in the middle of saving the paused frame.
+            // Follow the composition instead, until ON_START or disposal.
+            preparation?.cancel()
+            preparation = scope.launch {
+                prepareNextReturn(context, lifecycle, film to at, duration, wanted = {
+                    player == null && !keepNow && !inSaver && !otherFormatNow &&
+                        !AerialStart.running && AerialSettings.enhancedReturn
+                }) {
+                    pictureStale = false
+                    returning = it
+                }
+            }
+        }
+        var copied = false
         val frame = withTimeoutOrNull(LEAVE_FRAME_MS) {
-            (if (pixelCopy == false) null else surface?.let { capture(it) })
-                ?: reader.frame(film, at, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
+            // The retriever supplies no sample time. Only the paused surface can use
+            // the player position directly.
+            val copy = if (pixelCopy == false) null else surface?.let { capture(it) }
+            copied = copy != null
+            copy ?: reader.frame(film, at, Wallpapers.screenW, Wallpapers.screenH, exact = false, nearest = true)
         }
         if (frame == null) {
             // The picture as it was, of an earlier moment, rather than black; it catches up behind
@@ -461,7 +498,9 @@ fun LiveWallpaper(
                 // #2045: 217586 ms on every return). The key frame decoded in the app now, the
                 // video decoder let go first, as an app may need it (issue #2011).
                 p.stop()
-                val key = withTimeoutOrNull(LEAVE_FRAME_MS) { reader.keyFrameInApp(film, at, Wallpapers.screenW, Wallpapers.screenH) }
+                val key = withTimeoutOrNull(LEAVE_FRAME_MS) {
+                    keyFrameDecodedInApp(context, film, at, Wallpapers.screenW, Wallpapers.screenH)
+                }
                 // Let go meanwhile is fine: with the picture already down, LaunchedEffect(keep)
                 // releases the player as the app covers Home, mostly within the decoding (871 ms
                 // in the reporter's log), and the frame was dropped on every such return. Only a
@@ -472,10 +511,24 @@ fun LiveWallpaper(
                     // return cancelled it, and the film went on from the same old picture every
                     // time, 35581 ms on each return (Mi TV 4A MiTV4-ANSM0, Android 6.0.1, 2.33,
                     // issue #2045: decoded 230 ms before Home, never "left on its key frame").
-                    Wallpapers.showLiveFrame(key)
-                    Wallpapers.leaveLiveFilm(film, at)
+                    val still = if (smooth) AerialReturn.fromSample(film, at, key.timeMs, duration) else null
+                    val start = still?.positionMs ?: at
+                    Wallpapers.showLiveFrame(key.bitmap)
+                    if (still != null) {
+                        // Keep the aligned position even if release() runs during the JPEG save.
+                        if (player === p) live.moved = false
+                        returning = still
+                    }
+                    Wallpapers.leaveLiveFilm(film, start, persist = still == null)
                     pictureStale = false
-                    withContext(kotlinx.coroutines.NonCancellable) { Wallpapers.useLiveFrame(key, film, at) }
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        Wallpapers.useLiveFrame(key.bitmap, film, start) {
+                            still == null || Wallpapers.leftLiveSpot() == (film to start)
+                        }
+                    }
+                    // Home may have reopened during the non-cancellable save. Do
+                    // not let the old effect release its replacement player.
+                    if (still != null) kotlin.coroutines.coroutineContext.ensureActive()
                     DiagLog.i("wallpaper left on its key frame, decoded in the app, in ${android.os.SystemClock.elapsedRealtime() - started} ms")
                 }
             }
@@ -486,7 +539,35 @@ fun LiveWallpaper(
         cover.snapTo(0f)
         p.stop()
         DiagLog.i("wallpaper left on its frame in ${android.os.SystemClock.elapsedRealtime() - started} ms")
-        Wallpapers.useLiveFrame(frame, film, at)
+        if (Wallpapers.useLiveFrame(frame, film, at) && smooth && copied) returning = AerialReturn(film, at)
+    }
+
+    // Crossfade two stationary images, so the moving film does not show through an
+    // older landscape. Some decoders output nothing until play(): fall back promptly.
+    suspend fun revealPaused(p: ExoPlayer, still: AerialReturn): Boolean {
+        fun eligible() = player === p && keepNow && !inSaver && !p.playWhenReady &&
+            still.matches(p.currentMediaItem?.mediaId, p.currentPosition)
+        if (cover.value != 0f || !eligible()) return false
+        withTimeoutOrNull(800L) {
+            snapshotFlow { ready && decoderHasFrame || player !== p || !keepNow || inSaver }.first { it }
+        } ?: return false
+        fun valid() = eligible() && still.canReveal(ready, decoderHasFrame, surface?.holder?.surface?.isValid == true)
+        if (!valid()) return false
+        // Mirror the stopped film giving way to its picture below. A full moving
+        // fade here would hold the still for another 1.2 seconds before motion.
+        var started = false
+        cover.animateTo(1f, tween(320, easing = Motion.EaseInOut)) {
+            if (!started && still.prepared?.canStart(value, Wallpapers.pictureVersion) == true &&
+                AerialSettings.enhancedReturn && valid()) {
+                started = true
+                p.playWhenReady = true
+            }
+        }
+        // A deliberately moving player no longer matches the paused position.
+        if (started) return player === p && keepNow && !inSaver
+        if (valid()) return true
+        if (player === p) cover.snapTo(0f)
+        return false
     }
 
     // A small frame taken every few seconds while the film moves: the plate's glass over the
@@ -526,7 +607,6 @@ fun LiveWallpaper(
         }
     }
 
-    val scope = rememberCoroutineScope()
     val stops = rememberStops {
         if (player == null) return@rememberStops false
         DiagLog.i("wallpaper film lets go as Aerial stops")
@@ -546,6 +626,9 @@ fun LiveWallpaper(
     LaunchedEffect(play, stops) {
         live.stopped = false
         if (play) {
+            // Also cancel a quick round trip that never reached ON_STOP.
+            preparation?.cancel()
+            preparation = null
             // Let go past its picture (into an app, or a screensaver of its own), it goes on from
             // where it was let go: the same film, not the one the picture came from, which could be
             // any film from the last stop on the grid (owner, 2026-10-29). The picture caught up to
@@ -554,17 +637,21 @@ fun LiveWallpaper(
             if (player == null) goOnFromPicture()
             val left = if (player == null) Wallpapers.leftLiveSpot() else null
             if (player == null) FilmAfterInput.await()
-            val p = player ?: open().also { player = it }
+            val still = returning?.takeIf { player == null && !hold && smoothReturn() }
+            returning = null
+            val p = player ?: open(still).also { player = it }
             DiagLog.i("wallpaper film starts (state ${p.playbackState}, ${p.currentMediaItem?.mediaId} at ${p.currentPosition} ms)")
             afterSleep(p, "wallpaper film")
             // It moves on from the frame the picture is: that picture's glass until the first sample.
             Wallpapers.dropFilmFrost()
             // Its decoder was let go for the screensaver (LiveFilm.letDecoderGo).
             if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            val revealed = still != null && revealPaused(p, still)
+            if (still != null && (player !== p || !keepNow)) return@LaunchedEffect
             p.playWhenReady = true
             snapshotFlow { showing }.first { it }
             DiagLog.i("wallpaper film moving")
-            cover.animateTo(1f, tween(1200, easing = Motion.EaseOut))
+            if (!revealed) cover.animateTo(1f, tween(1200, easing = Motion.EaseOut))
             if (left != null) {
                 delay(CATCH_UP_UNDER_FILM_MS)
                 // Not decoded in the app beside the moving film: its CPU is the film's.
