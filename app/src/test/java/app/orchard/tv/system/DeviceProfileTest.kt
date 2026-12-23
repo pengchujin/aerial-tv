@@ -14,6 +14,16 @@ import org.robolectric.RuntimeEnvironment
 class DeviceProfileTest {
     private val json = java.io.File("src/main/assets/devices.json").readText()
 
+    @Test fun wallpaperTextureOnlyForAcceleratedHdOnTclMt5879Android11() {
+        val device = "tcl_mt5879_cn"
+        assertTrue(DeviceProfile.useWallpaperTexture(device, 30, accelerated = true, hd = true))
+        assertFalse(DeviceProfile.useWallpaperTexture("tcl_mt9655_cn", 30, accelerated = true, hd = true))
+        assertFalse(DeviceProfile.useWallpaperTexture(device, 29, accelerated = true, hd = true))
+        assertFalse(DeviceProfile.useWallpaperTexture(device, 31, accelerated = true, hd = true))
+        assertFalse(DeviceProfile.useWallpaperTexture(device, 30, accelerated = false, hd = true))
+        assertFalse(DeviceProfile.useWallpaperTexture(device, 30, accelerated = true, hd = false))
+    }
+
     /** The entries as the Kotlin table had them before they moved to devices.json. */
     @Test fun builtInEntriesMatchTheOldTable() {
         val nsop0 = DeviceProfile.match(json, "MiTV-NSOP0", 22)!!
