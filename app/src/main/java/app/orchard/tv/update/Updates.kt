@@ -341,6 +341,7 @@ object Updates {
     private fun finishSessionCommit(app: Context, file: File, id: Int, dmSize: Int?) {
         Log.i(TAG, "install session $id committed for ${file.length()} bytes, dex metadata ${dmSize ?: "none"}")
         DiagLog.i("update: session $id, dex metadata ${dmSize ?: "none"}")
+        if (answeredEarly.remove(id)) return
         // Hisense VIDAA_TV / MT9655 (Android 14, #1162) also accepts sessions without answering.
         // Silent updates need time to install and compile, not the short confirmation deadline.
         val timeout = if (mayInstallSilently(app)) SILENT_INSTALL_TIMEOUT_MS else ANSWER_TIMEOUT_MS
@@ -440,6 +441,15 @@ object Updates {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     /** Sessions given up on: their answers, should they still come, are ignored. */
     private val abandoned = mutableSetOf<Int>()
+    /**
+     * Sessions answered before [finishSessionCommit] ran. The commit is made on a worker, so the
+     * answer can reach the main thread first. The wait for an answer then replaced the one for the
+     * confirmation page: confirmed more than eight seconds later, the session was given up as
+     * unanswered and the installer opened a second time, on an APK whose URI had gone with the
+     * replaced process ("problem parsing the package" after an update that had worked; Wanbo T6
+     * Max, Android 9, issue #2095, the reporter's log).
+     */
+    private val answeredEarly = mutableSetOf<Int>()
 
     /** From the commit to the system's answer; it comes within a second on the TVs at hand. */
     private const val ANSWER_TIMEOUT_MS = 8_000L
@@ -514,6 +524,7 @@ object Updates {
             Log.i(TAG, "session $id answered ($status) after it was given up")
             return
         }
+        if (awaiting?.id != id) answeredEarly += id
         stopAwaiting(id)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {

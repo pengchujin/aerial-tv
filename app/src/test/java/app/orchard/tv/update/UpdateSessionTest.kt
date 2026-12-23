@@ -54,6 +54,7 @@ class UpdateSessionTest {
             ClassParameter.from(Int::class.javaPrimitiveType!!, ReflectionHelpers.getField<Int>(pending, "id")),
         )
         ReflectionHelpers.getField<MutableSet<Int>>(Updates, "abandoned").clear()
+        ReflectionHelpers.getField<MutableSet<Int>>(Updates, "answeredEarly").clear()
         Updates.resetInstall()
         apk.parentFile!!.mkdirs()
         apk.writeBytes(byteArrayOf(1, 2, 3))
@@ -218,6 +219,27 @@ class UpdateSessionTest {
         assertEquals(Updates.Install.Idle, Updates.install)
         advance(180_000)
         assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun confirmationAnsweredBeforeTheCommitIsNotedIsNotAbandoned() {
+        // #2095: the commit runs on a worker, and its answer reached the main thread first.
+        val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        requestConfirmation(id)
+        ReflectionHelpers.callInstanceMethod<Unit>(Updates, "finishSessionCommit",
+            ClassParameter.from(Context::class.java, app),
+            ClassParameter.from(File::class.java, apk),
+            ClassParameter.from(Int::class.javaPrimitiveType!!, id),
+            ClassParameter.from(Int::class.javaObjectType, null),
+        )
+        Updates.onHomePaused()
+        advance(9_000)
+        Updates.onHomeResumed()
+        advance(120_000)
+        assertNotNull(installer.getSessionInfo(id))
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertEquals(Updates.Install.Idle, Updates.install)
     }
 
     @Test
