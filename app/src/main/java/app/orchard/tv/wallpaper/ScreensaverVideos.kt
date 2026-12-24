@@ -20,6 +20,7 @@ object ScreensaverVideos {
     private const val MIN_KEEP_FREE_BYTES = 256L * 1024 * 1024
     private const val MAX_VIDEOS = 64
     private val idPattern = Regex("[a-f0-9]{32}")
+    private val importPattern = Regex("import-[a-f0-9]{32}(?:[.]part)?")
 
     private fun directory(context: Context) = File(context.filesDir, "screensaver-videos").apply { mkdirs() }
 
@@ -38,6 +39,17 @@ object ScreensaverVideos {
     /** Active streams reserve one library slot and the full declared size each. Guarded by this. */
     private val inFlight = mutableMapOf<File, Long>()
 
+    // Under the same lock as admission and publication. A process killed mid-upload
+    // leaves a .part file or a staging directory behind, neither counted by all().
+    private fun clearAbandonedImports(root: File, upload: File? = null) {
+        val cutoff = System.currentTimeMillis() - 3_600_000
+        root.listFiles()?.forEach {
+            if (importPattern.matches(it.name) && it != upload && it !in inFlight && it.lastModified() < cutoff) {
+                it.deleteRecursively()
+            }
+        }
+    }
+
     /**
      * How large one more film may be (issue #1164; 512 MB in all before). The films may take half of
      * the room they and the free space make together, never the last [KEEP_FREE_BYTES]: the owner
@@ -46,6 +58,10 @@ object ScreensaverVideos {
      */
     @Synchronized
     fun room(context: Context, pending: Long = 0): Long {
+        val dir = directory(context)
+        // The phone checks room before sending a film. Leftovers can keep it from
+        // ever reaching add(), which handles its own cleanup around the pending file.
+        if (pending == 0L) clearAbandonedImports(dir)
         val films = all(context)
         if (films.size + inFlight.size >= MAX_VIDEOS) return 0
         val stored = films.sumOf { it.file.length() }
@@ -53,7 +69,6 @@ object ScreensaverVideos {
         // Sample files before free space. Bytes arriving between the two reads can only
         // make the estimate more conservative.
         val written = inFlight.entries.sumOf { (part, length) -> minOf(part.length(), length) }
-        val dir = directory(context)
         return roomForUpload(dir.usableSpace + pending, dir.totalSpace, stored, reserved, written)
     }
 
@@ -115,11 +130,7 @@ object ScreensaverVideos {
     @Synchronized
     fun add(context: Context, upload: File, name: String): ScreensaverVideo? {
         val root = directory(context)
-        // Only abandoned imports, never a film that has been published or one being copied now.
-        root.listFiles()?.filter {
-            it.name.startsWith("import-") && it != upload && it !in inFlight &&
-                it.lastModified() < System.currentTimeMillis() - 3_600_000
-        }?.forEach { it.deleteRecursively() }
+        clearAbandonedImports(root, upload)
         val size = upload.length()
         if (size <= 0 || size > room(context, pending = size)) return null
         val title = titleOf(name) ?: return null
