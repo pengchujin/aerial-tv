@@ -417,7 +417,8 @@ private fun MainPage(
 
         // Only when there is a new version (issue #1606): the version, the home status and the
         // update check live at the bottom of Personalize, so this page holds controls only.
-        Updates.available?.let { latest ->
+        // No update prompt while automatic checks are off (the default).
+        Updates.available?.takeIf { AerialSettings.updateChecks }?.let { latest ->
             MenuRow(
                 Glyph.Download,
                 stringResource(R.string.cc_update_to, latest),

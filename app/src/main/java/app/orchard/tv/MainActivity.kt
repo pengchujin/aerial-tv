@@ -55,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.orchard.tv.apps.AppEntry
+import app.orchard.tv.channels.ChannelPrograms
 import app.orchard.tv.apps.CustomIcons
 import app.orchard.tv.apps.IconLibrary
 import app.orchard.tv.apps.AppNames
@@ -1099,6 +1100,7 @@ class MainActivity : ComponentActivity() {
     /** What onStart does once the user is unlocked; also run by a start that was locked before. */
     private fun startWork() {
         DiagLog.i("onStart")
+        ChannelPrograms.onHomeStarted()
         SelfCompile.onHomeStarted(this)
         // The phone and computer page, at any time the TV is on (only once unlocked: its token is
         // in credential-protected storage).
@@ -1262,6 +1264,21 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         if (locked) return
         DiagLog.i("onStop")
+        // In an app, Home holds no card bitmaps and runs no card timers.
+        ChannelPrograms.onHomeStopped()
+        // Behind an app, Home also drops what it can remake cheaply on return:
+        // wallpaper picker thumbnails, focused tile faces (rest faces stay, so the row
+        // draws at once), baked corner shapes and the film key-frame index. The
+        // screensaver's prepared frames go too, unless the stop is the dream starting
+        // (asked moments ago) or the in-app screensaver is up: those carry its picture.
+        Wallpapers.trimMemory()
+        TileFaces.trimMemory()
+        app.orchard.tv.ui.components.trimBakedShapes()
+        app.orchard.tv.wallpaper.FilmKeyFrame.clearIndex()
+        if (!vm.screensaverVisible && SystemClock.uptimeMillis() - dreamAskedAt > 10_000) {
+            app.orchard.tv.ui.home.SaverFrames.clear()
+            app.orchard.tv.ui.home.VideoSaverFrames.latest = null
+        }
         SelfCompile.onHomeStopped()
         // Out of sight after all: no bounce to wait out (homeBounce).
         idleHandler.removeCallbacks(endHomeBounce)
