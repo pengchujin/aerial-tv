@@ -103,11 +103,43 @@ class ScreensaverVideosTest {
     }
 
     @Test
+    fun roomReclaimsAbandonedImportsBeforeAnotherUploadIsAdmitted() {
+        val saved = stored("a".repeat(32))
+        val staging = stored("import-" + "b".repeat(32))
+        val part = File(root, "import-" + "c".repeat(32) + ".part").apply { writeText("interrupted") }
+        val recent = File(root, "import-" + "d".repeat(32) + ".part").apply { writeText("recent") }
+        val other = File(root, "import-notes.txt").apply { writeText("keep") }
+        for (file in listOf(saved, staging, part, other)) assertTrue(file.setLastModified(1000))
+
+        // The phone checks videoRoom before it sends any bytes.
+        ScreensaverVideos.room(context)
+
+        assertFalse(part.exists())
+        assertFalse(staging.exists())
+        assertEquals("recent", recent.readText())
+        assertEquals("keep", other.readText())
+        assertEquals(listOf(saved.name), ScreensaverVideos.all(context).map { it.id })
+    }
+
+    @Test
+    fun anOldPartBeingPublishedSurvivesBothSpaceChecks() {
+        root.mkdirs()
+        val part = File(root, "import-" + "e".repeat(32) + ".part").apply { writeText("complete") }
+        ShadowMediaMetadataRetriever.addMetadata(part.absolutePath, MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO, "yes")
+        ShadowMediaMetadataRetriever.addMetadata(part.absolutePath, MediaMetadataRetriever.METADATA_KEY_DURATION, "2000")
+        assertTrue(part.setLastModified(1000))
+        val film = ScreensaverVideos.add(context, part, "slow.mp4")
+        assertEquals("complete", film?.file?.readText())
+    }
+
+    @Test
     fun cleanupDoesNotDeleteAnActiveStreamWhenTheClockJumps() {
         val first = object : java.io.ByteArrayInputStream(ByteArray(0)) {
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 val part = root.listFiles()!!.single { it.name.endsWith(".part") }
                 assertTrue(part.setLastModified(1000))
+                ScreensaverVideos.room(context)
+                assertTrue(part.isFile)
                 val empty = File.createTempFile("empty", ".mp4", context.cacheDir)
                 assertNull(ScreensaverVideos.add(context, empty, "empty.mp4"))
                 assertTrue(part.isFile)
