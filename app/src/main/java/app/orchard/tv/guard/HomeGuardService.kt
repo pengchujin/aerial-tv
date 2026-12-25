@@ -2392,7 +2392,7 @@ class HomeGuardService : AccessibilityService() {
         }
         // Kids and Elders mode: an app not chosen for it (or any, once locked) goes straight back
         // to Home. The stock launcher's home activity and input switches are left to the rest below.
-        if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg)) {
+        if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg, cls)) {
             Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
             KidsWatch.noteKeptAway(this, pkg)
             goHome()
@@ -3370,6 +3370,9 @@ class HomeGuardService : AccessibilityService() {
         private var instance: HomeGuardService? = null
 
         val isRunning: Boolean get() = instance != null
+
+        /** The activity last seen in front (package, class); null while unknown or the guard is not running. */
+        val frontWindow: Pair<String, String>? get() = instance?.lastWindow
 
         /** Brings Aerial's Home to the front as Home does; false while the guard is not running. */
         fun bringAerialBack(): Boolean {

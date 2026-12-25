@@ -56,9 +56,22 @@ object KidsWatch {
     private var warnedStep = 0
     private var broughtBackAt = Long.MIN_VALUE / 2
 
+    /** When Aerial's Home last went out of the front (uptime). */
+    private var homeLeftAt = Long.MIN_VALUE / 2
+
+    /**
+     * Locked and just out of Home, how long to find out what came up before going back: a casting
+     * page stays (CastPages). Its window event came about 1.5 s after Home paused on MiTV-MFFU0
+     * (issue #2120). An app is known sooner and does not wait this long.
+     */
+    private const val LOCKED_LOOK_MS = 3_000L
+    private const val LOCKED_LOOK_USAGE_MS = 1_500L
+    private const val LOCKED_LOOK_STEP_MS = 300L
+
     /** Aerial's Home is resumed (MainActivity): time there is not counted. */
     var homeInFront = false
         set(value) {
+            if (field && !value) homeLeftAt = SystemClock.uptimeMillis()
             field = value
             // Out to an app or back: look now rather than up to a tick later.
             if (app != null) handler.post { tick() }
@@ -110,7 +123,11 @@ object KidsWatch {
         lastTickAt = at
         val interactive = ctx.getSystemService<PowerManager>()?.isInteractive != false
         val watching = Restricted.active && interactive && !homeInFront && !AerialDream.showing
-        if (watching) {
+        if (watching && Restricted.lock != null && castInFront()) {
+            // Casting while locked is not the child's time: it neither uses it up nor rests from it.
+            idleMs = 0
+            Restricted.count(0, 0, now)
+        } else if (watching) {
             idleMs = 0
             // A gap longer than two ticks is the process held up (standby), not watching.
             Restricted.count(since.coerceAtMost(2 * TICK_MS), 0, now)
@@ -122,10 +139,45 @@ object KidsWatch {
         val lock = Restricted.lockNow(now)
         if (lock != Restricted.lock) DiagLog.i("kids: ${lockName(lock)}${if (lock == null) unlockedBy(now) else ""}")
         Restricted.lock = lock
-        if (lock != null && interactive && !homeInFront) bringBack(ctx, "locked (${lockName(lock)})")
+        if (lock != null && interactive && !homeInFront) lockedOutsideHome(ctx, "locked (${lockName(lock)})")
 
         if (watching && lock == null) warnIfDue(ctx, now) else if (lock != null) warnedStep = 0
         if (watching && watchesUsage()) keepAwayByUsage(ctx)
+    }
+
+    private fun castInFront(): Boolean = HomeGuardService.frontWindow?.let { CastPages.isPage(it.first, it.second) } ?: castByUsage
+
+    /** Without Home Guard: usage stats last named a casting page in front. */
+    private var castByUsage = false
+    private val lookAgain = Runnable { tick() }
+
+    /**
+     * Locked with something else than Home in front: back to Home, unless a phone is casting
+     * (CastPages). Right after Home paused nothing has said yet what came up, so it is looked at
+     * again shortly; usage stats, where allowed, name it before its window does.
+     */
+    private fun lockedOutsideHome(ctx: Context, why: String) {
+        handler.removeCallbacks(lookAgain)
+        val front = HomeGuardService.frontWindow
+        if (front != null && CastPages.isPage(front.first, front.second)) return
+        if (front != null && front.first != ctx.packageName && !CastPages.isReceiver(front.first)) return bringBack(ctx, why)
+        val usage = HomeGuardService.usageStatsAllowed(ctx)
+        val look = if (HomeGuardService.isRunning) LOCKED_LOOK_MS else if (usage) LOCKED_LOOK_USAGE_MS else 0L
+        val waiting = SystemClock.uptimeMillis() - homeLeftAt < look
+        if (!usage) {
+            if (waiting) handler.postDelayed(lookAgain, LOCKED_LOOK_STEP_MS) else bringBack(ctx, why)
+            return
+        }
+        askUsage(ctx) { used ->
+            if (homeInFront || Restricted.lock == null) return@askUsage
+            castByUsage = used != null && CastPages.isPage(used.first, used.second)
+            when {
+                castByUsage -> Unit
+                waiting && (used == null || used.first == ctx.packageName || CastPages.isReceiver(used.first)) ->
+                    handler.postDelayed(lookAgain, LOCKED_LOOK_STEP_MS)
+                else -> bringBack(ctx, why)
+            }
+        }
     }
 
     private fun warnIfDue(ctx: Context, now: Long) {
@@ -174,10 +226,12 @@ object KidsWatch {
     /**
      * Whether the mode keeps [pkg] off the screen: once locked every app, else whatever is not
      * allowed, when it is an app (it has a launcher entry), the TV's settings or an input's player.
-     * Dialogs, keyboards, permission prompts and the system's own windows go through.
+     * Dialogs, keyboards, permission prompts and the system's own windows go through, and so does
+     * a phone casting to the TV, when [cls] is the page it plays on (CastPages).
      */
-    fun keepsAway(ctx: Context, pkg: String): Boolean {
+    fun keepsAway(ctx: Context, pkg: String, cls: String?): Boolean {
         if (!Restricted.active || pkg == ctx.packageName) return false
+        if (CastPages.isPage(pkg, cls)) return false
         if (Restricted.lock == null && (!Restricted.blockOthers || pkg in Restricted.allowedPackages)) return false
         if (Restricted.lock == null && bootStockHold(ctx, pkg)) return false
         if (pkg == keyboard(ctx)) return false
@@ -221,39 +275,43 @@ object KidsWatch {
             !homeInFront && app?.let { HomeGuardService.usageStatsAllowed(it) } == true
 
     private fun keepAwayByUsage(ctx: Context) {
-        if (!usageQueryInFlight.compareAndSet(false, true)) return
         val appCtx = ctx.applicationContext
-        usageWorker.execute {
-            val front = try {
-                frontByUsage(appCtx)
-            } finally {
-                usageQueryInFlight.set(false)
-            }
-            if (front != null) {
-                handler.post {
-                    if (!watchesUsage()) return@post
-                    if (!keepsAway(appCtx, front)) return@post
-                    noteKeptAway(appCtx, front)
-                    bringBack(appCtx, "$front in front (usage stats)")
-                }
-            }
+        askUsage(appCtx) { front ->
+            if (front == null || !watchesUsage()) return@askUsage
+            castByUsage = CastPages.isPage(front.first, front.second)
+            if (!keepsAway(appCtx, front.first, front.second)) return@askUsage
+            noteKeptAway(appCtx, front.first)
+            bringBack(appCtx, "${front.first} in front (usage stats)")
         }
     }
 
-    private fun frontByUsage(ctx: Context): String? = runCatching {
+    /** What usage stats say is in front, read off the main thread and answered on it; one at a time. */
+    private fun askUsage(ctx: Context, then: (Pair<String, String?>?) -> Unit) {
+        if (!usageQueryInFlight.compareAndSet(false, true)) return
+        usageWorker.execute {
+            val front = try {
+                frontByUsage(ctx)
+            } finally {
+                usageQueryInFlight.set(false)
+            }
+            handler.post { then(front) }
+        }
+    }
+
+    private fun frontByUsage(ctx: Context): Pair<String, String?>? = runCatching {
         if (Build.VERSION.SDK_INT < 22) return null
         val now = System.currentTimeMillis()
         val usm = ctx.getSystemService<UsageStatsManager>() ?: return null
         val events = UsageFront.queryEvents(usm, now - 60_000L, now) ?: return null
         val maxAt = System.currentTimeMillis() + UsageFront.FUTURE_SLACK_MS
         val e = UsageEvents.Event()
-        var last: String? = null
+        var last: Pair<String, String?>? = null
         var lastAt = Long.MIN_VALUE
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             @Suppress("DEPRECATION")
             if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND && e.timeStamp <= maxAt && e.timeStamp >= lastAt) {
-                last = e.packageName
+                last = e.packageName to e.className
                 lastAt = e.timeStamp
             }
         }
