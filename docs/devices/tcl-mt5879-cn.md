@@ -84,6 +84,7 @@ TCL 手机 App 有一个「把手机里的 APK 推到电视」的功能。电视
 - tc8000_ay30a2 的待机唤醒（#1316，2026-11-07 报告人的日志）：第一次按电源键时 `into_wake_up ... wakeup_pkg:system_server` 后 `TclPowerManagerService: interceptStrWakeup ret = true`，电视又挂起（黑屏、断网），第二次按是 `wakeup_pkg:NotInjected` 才正常。开 `guard_off_in_standby`（息屏时 `stopped filtering keys`、守护退出）照样被拦，所以不能确定是守护注入的按键；和 #371 的现象同一台机型。等报告人完全关守护做对照。
 - **固件 2026100921（V8-T653T11-LF1V751）待机后要按两次电源键**（#1839 #1893 #2042 #2065）：守护过滤按键时，电源键由 system_server 重新送出，固件记成 `wakeup_pkg:system_server`，`interceptStrWakeup` 返回 true，亮约 2 秒又睡回去。三位报告人用真遥控器对照，`neverFilterKeys` 后都是一次点亮；`guard_off_in_standby` 没用（挂起前来不及摘掉过滤器），开着它反而让唤醒后回 Aerial 慢 2–3 秒，建议关掉。2.36 起这版固件（和以后的）默认不过滤。我们这台是 2025103118，没有这段判断，不受影响，也复现不了。
 - 待机时网络 ADB 会断，但 adbd 不会被关；唤醒后能直接重连。
+- 儿童模式放行投屏（#2120，2026-12-25 在这台上验证）：DLNA 视频由多屏互动的 `com.tcl.allcast.presentation.activity.PresentationActivity` 播放，锁定时放 24 秒没被拉走。`screencap` 截这一页是黑的。
 
 ## 设置入口
 
