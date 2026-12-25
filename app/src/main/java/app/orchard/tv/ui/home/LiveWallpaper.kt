@@ -1,4 +1,10 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package app.orchard.tv.ui.home
+
+import androidx.core.graphics.get
+
+import androidx.core.graphics.scale
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -91,7 +97,7 @@ internal fun rememberStops(letGo: () -> Boolean): Int {
  */
 class LiveFilm {
     var film by mutableStateOf<Aerial?>(null); internal set
-    internal var player: ExoPlayer? = null
+    internal var player by mutableStateOf<ExoPlayer?>(null)
 
     /**
      * Stopped on a frame that is not yet the wallpaper's picture, with the glass for it ready
@@ -107,7 +113,19 @@ class LiveFilm {
     val positionMs: Long get() = player?.currentPosition ?: 0L
 
     /** Adds a film after the one playing and goes to it; set by the player that has the film. */
-    internal var insert: ((Aerial) -> Unit)? = null
+    internal var insert by mutableStateOf<((Aerial) -> Unit)?>(null)
+
+    internal val readyForDaily: Boolean get() = player != null && insert != null
+
+    internal fun advanceDaily(context: android.content.Context): Boolean {
+        if (!readyForDaily) return false
+        val add = insert ?: return false
+        return AerialSet.takeDailyWhen(context) { next ->
+            runCatching { add(next) }.onFailure {
+                DiagLog.i("daily film not accepted: ${it.javaClass.simpleName}")
+            }.isSuccess
+        }
+    }
 
     /**
      * The viewer's left and right in the screensaver carrying this film: right brings in a new
@@ -1643,7 +1661,7 @@ internal fun unreadable(b: Bitmap): String? {
     var lo = 255
     var hi = 0
     for (y in 1..8) for (x in 1..8) {
-        val c = b.getPixel(b.width * x / 9, b.height * y / 9)
+        val c = b[b.width * x / 9, b.height * y / 9]
         val r = c shr 16 and 0xFF
         val g = c shr 8 and 0xFF
         val bl = c and 0xFF
