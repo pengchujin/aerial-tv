@@ -106,6 +106,10 @@ object Images {
         return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true).also { if (it !== src) src.recycle() }
     }
 
+    /** Whether a picture of [srcW]×[srcH] is upright and [w]×[h] on its side, or the other way about. */
+    fun turned(srcW: Int, srcH: Int, w: Int, h: Int): Boolean =
+        srcW > 0 && srcH > 0 && (srcH > srcW) != (h > w)
+
     fun cover(src: Bitmap, w: Int, h: Int): Bitmap {
         if (src.width == w && src.height == h) return src
         val scale = max(w / src.width.toFloat(), h / src.height.toFloat())

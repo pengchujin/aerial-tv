@@ -350,7 +350,7 @@ object Wallpapers {
         WallpaperKind.Daily, WallpaperKind.Photo -> fileFor(wp)?.takeIf { it.exists() }?.let { Images.decodeCover(it, w, h) }
         WallpaperKind.Auto -> null
         // Until a film has stopped on a frame, the first built-in stands in.
-        WallpaperKind.Live -> liveFrame.takeIf { it.exists() }?.let { Images.decodeCover(it, w, h) }
+        WallpaperKind.Live -> liveFrame.takeIf { it.exists() }?.let { turnedFrame(it, false, w, h) ?: Images.decodeCover(it, w, h) }
             ?: Gradients.render(Gradients.presets.first(), w, h)
         WallpaperKind.Video -> videoPicture(wp.id, w, h) ?: Gradients.render(Gradients.presets.first(), w, h)
         WallpaperKind.Source -> Gradients.byKey(SOURCE_PICTURE)?.let { Gradients.render(it, w, h) }
@@ -358,7 +358,32 @@ object Wallpapers {
 
     /** The frame one of [id]'s films last stopped on, else the first film's poster or opening frame. */
     private fun videoPicture(id: String, w: Int, h: Int): Bitmap? =
-        videoFrame.takeIf { videoFrameIsOf(id) }?.let { Images.decodeCover(it, w, h) } ?: firstVideoFrame(id, w, h)
+        videoFrame.takeIf { videoFrameIsOf(id) }?.let { turnedFrame(it, true, w, h) ?: Images.decodeCover(it, w, h) } ?: firstVideoFrame(id, w, h)
+
+    /**
+     * [kept], the frame a film stopped on, was cut to the screen when it was the other way up: that
+     * frame again from the film, for the screen as it is now; null when it is the right way round,
+     * for a thumbnail, or when it cannot be read. A film stopped while the screen was portrait left
+     * its middle third, and turned back to landscape that was blown up to fill the screen as soon
+     * as an app opened and the picture took over from the film (HK1RBOX X50, issue #2093; seen the
+     * same way on an Android 15 emulator).
+     */
+    private fun turnedFrame(kept: File, video: Boolean, w: Int, h: Int): Bitmap? {
+        if (w != screenW || h != screenH) return null
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(kept.path, it) }
+        if (!Images.turned(size.outWidth, size.outHeight, w, h)) return null
+        val (film, at) = (if (video) videoSpot() else livePictureSpot()) ?: return null
+        return runCatching {
+            val frame = kotlinx.coroutines.runBlocking {
+                if (video) AerialStream.keyFrameOfFile(videoFilms(VIDEOS).first { it.id == film }.file, film, at, w, h)
+                else AerialStream.keyFrame(app, Aerials.all(app).first { it.id == film }, at, w, h)
+            }
+            DiagLog.i("wallpaper picture read again for ${w}x$h, kept as ${size.outWidth}x${size.outHeight} (${frame.readMs + frame.decodeMs + frame.convertMs} ms)")
+            Images.cover(frame.bitmap, w, h).also { if (it !== frame.bitmap) frame.bitmap.recycle() }
+        }.onFailure {
+            DiagLog.i("wallpaper picture not read again for ${w}x$h (${it.javaClass.simpleName} ${it.message.orEmpty().take(60)})")
+        }.getOrNull()
+    }
 
     /** A film's own picture for its card, kept beside it, so it goes when the film is deleted. */
     private fun posterOf(film: ScreensaverVideo) = File(film.file.parentFile, "poster.jpg")
@@ -367,9 +392,10 @@ object Wallpapers {
     fun videoPoster(film: String, w: Int, h: Int): Bitmap? =
         videoFilms(VIDEOS).firstOrNull { it.id == film }?.let(::posterOf)?.takeIf { it.exists() }?.let { Images.decodeCover(it, w, h) }
 
-    private fun keepPoster(film: ScreensaverVideo, frame: Bitmap) {
+    /** [cut]: to a portrait screen, too little of the film for its card (issue #2093); not kept. */
+    private fun keepPoster(film: ScreensaverVideo, frame: Bitmap, cut: Boolean = frame.height > frame.width) {
         val poster = posterOf(film)
-        if (poster.exists()) return
+        if (cut || poster.exists()) return
         val part = File(poster.path + ".part")
         runCatching {
             val scaled = Images.cover(frame, POSTER_W, POSTER_H)
@@ -397,7 +423,7 @@ object Wallpapers {
         return try {
             mmr.setDataSource(film.file.path)
             val frame = mmr.getFrameAtTime(0) ?: return null.also { DiagLog.i("video poster: no frame of ${film.id}") }
-            keepPoster(film, frame)
+            keepPoster(film, frame, cut = false)
             Images.cover(frame, w, h).also { if (it !== frame) frame.recycle() }
         } catch (e: Exception) {
             DiagLog.i("video poster: ${film.id} not read (${e.javaClass.simpleName})")
