@@ -35,6 +35,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import app.orchard.tv.BuildConfig
 import app.orchard.tv.MainActivity
 import app.orchard.tv.dream.AerialDream
 import app.orchard.tv.settings.AerialSettings
@@ -95,7 +96,8 @@ class HomeGuardService : AccessibilityService() {
     private var ownHomeAt = Long.MIN_VALUE / 2
 
     /** The last window that came to the front, as package to class; null until one does. */
-    @Volatile private var lastWindow: Pair<String, String>? = null
+    private var lastWindow: Pair<String, String>? = null
+    private var lastActivityWindowSequence = -1L
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -278,10 +280,6 @@ class HomeGuardService : AccessibilityService() {
         homeKeyReachesAerial = false
         goHome()
     }
-
-    /** A package installer or app store, what an update from Control Center leaves in front. */
-    private fun isInstaller(pkg: String): Boolean =
-        "installer" in pkg || pkg == "com.android.vending" || pkg == "com.dangbeimarket"
 
     /** Whether usage stats, where Aerial may read them, show a stock launcher in front now. */
     private fun stockLauncherByUsageStats(): Boolean {
@@ -1253,27 +1251,8 @@ class HomeGuardService : AccessibilityService() {
         if (justUpdated() && getSystemService<PowerManager>()?.isInteractive == true &&
             GuardSetup.installerJustClosed(this)
         ) {
-            handler.postDelayed({
-                if (aerialResumed) return@postDelayed
-                // Not into a screen that went off meanwhile (PR #1735's point).
-                if (screenOff || getSystemService<PowerManager>()?.isInteractive != true) {
-                    DiagLog.i("guard: bound again after Aerial's own update; the screen is off, leaving it")
-                    return@postDelayed
-                }
-                // Only over the installer or a stock launcher. An update finished in the
-                // background while TVBox played on Xiaomi MiTV-MFTR0 (Android 14), and this pulled
-                // the viewer back to Home (issue #1689, the reporter's logcat). A window seen since
-                // this binding (a new process: the update killed the old one) is newer than usage
-                // stats, which may not have the app's move to the front yet (2.16 still pulled
-                // Aerial over TVBox there, the reporter's reading of it).
-                val app = lastWindow?.first?.takeIf { it != packageName } ?: frontByUsage()?.first
-                if (app != null && !isInstaller(app) && !isStockHome(app)) {
-                    DiagLog.i("guard: bound again after Aerial's own update with $app in front; leaving it there")
-                } else {
-                    DiagLog.i("guard: bound again after Aerial's own update; bringing Aerial back over the installer")
-                    goHome()
-                }
-            }, AFTER_UPDATE_MS)
+            val windowsAtSchedule = windowsSeen
+            handler.postDelayed({ recoverAfterUpdate(windowsAtSchedule) }, AFTER_UPDATE_MS)
         }
         // Bound a little after boot, or brought back after the firmware killed Aerial: either way
         // the stock launcher is what's in front, and the window change that showed it is long gone.
@@ -1426,6 +1405,19 @@ class HomeGuardService : AccessibilityService() {
         pkg in FIRMWARE_BOOT_APPS && SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && !keySeen
 
     private var keySeen = false
+
+    /** A recent installer marker is not evidence that the installer is still in front. */
+    private fun recoverAfterUpdate(windowsAtSchedule: Long) {
+        val front = if (lastActivityWindowSequence > windowsAtSchedule) lastWindow?.first else frontByUsage()?.first
+        val interactive = !screenOff && getSystemService<PowerManager>()?.isInteractive == true
+        val restore = UpdateRecovery.shouldRestore(
+            interactive, GuardSetup.isUserUnlocked(this), aerialResumed, front,
+            front in stockHomes, SystemClock.uptimeMillis() < allowStockUntil,
+            front?.let { UpdateRecovery.isSystemInstaller(this, it) } == true,
+        )
+        DiagLog.i("guard: after update front=$front interactive=$interactive restore=$restore")
+        if (restore) goHome()
+    }
 
     /** elapsedRealtime of the last key the filter saw, for bootTargetCovered. */
     private var keyAtElapsed = Long.MIN_VALUE
@@ -1908,14 +1900,24 @@ class HomeGuardService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val traceVolume = false
+        if (traceVolume) {
+            Log.i("AerialVolumeProbe", "entry key=${event.keyCode} action=${event.action} device=${event.deviceId} repeats=${event.repeatCount} down=${event.downTime} time=${event.eventTime}")
+        }
         keySeen = true
         if (event.keyCode !in VOLUME_KEYS) keyAtElapsed = SystemClock.elapsedRealtime()
-        if (!GuardSetup.isUserUnlocked(this)) return false
+        if (!GuardSetup.isUserUnlocked(this)) {
+            if (traceVolume) Log.i("AerialVolumeProbe", "pass: locked")
+            return false
+        }
         if (event.keyCode in VOLUME_KEYS) {
             return if (filteringForCecOnly || (isDefaultHome() && defaultHomeNeedsHomeFilter)) {
+                if (traceVolume) Log.i("AerialVolumeProbe", "pass: CEC or default Home")
                 false
             } else {
-                takeVolumeKey(event)
+                val consumed = takeVolumeKey(event)
+                if (traceVolume) Log.i("AerialVolumeProbe", "volume handler consumed=$consumed")
+                consumed
             }
         }
         // Any key that is done: whatever it did to the volume (Control Center's slider) is in.
@@ -2241,6 +2243,7 @@ class HomeGuardService : AccessibilityService() {
         runCatching { packageManager.getPackageInfo("com.xiaomi.mitv.settings", 0) }.isSuccess
     }
 
+    @android.annotation.SuppressLint("UnsafeImplicitIntentLaunch")
     private fun closeSystemDialogs() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !closesXiaomiPanel) return
         @Suppress("DEPRECATION")
@@ -2334,6 +2337,7 @@ class HomeGuardService : AccessibilityService() {
         val before = lastWindow?.first
         if (isActivity(pkg, cls)) {
             lastWindow = pkg to cls
+            lastActivityWindowSequence = windowsSeen
             if (!CecHome.active(this, pkg)) {
                 lastCecHomeUp = Long.MIN_VALUE / 2
                 handler.removeCallbacks(cecHomeHold)
