@@ -104,7 +104,7 @@ class HomeActivity : Activity(), HomeView.Host {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
         val justBooted = savedInstanceState == null && SystemClock.elapsedRealtime() < 3 * 60 * 1000L
-        // The sound first: its return to Android's source brings Home up, over an app opened before it.
+        // The sound first: it ends by bringing Home up, over an app opened before it.
         if (!HisenseBootSound.start(this, handler) { if (justBooted && !isFinishing) openBootApp() } && justBooted) openBootApp()
     }
 

@@ -258,7 +258,7 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 
 `neverFilterKeys`（#115，乐视 X4-40 安卓 6）：守护完全不过滤按键（报告人对比：一次方向键跳 2–5 格，连系统设置的列表也跳，去掉过滤后正常），默认关、不进 devices.json，要户主同意后用 ADB 写。代价：主页键交给系统，先露一下原桌面，部分电视回 Aerial 要 5 秒。
 
-`bootSourceVia`（#1880，海信 HZ32E35A，安卓 4.4，只有 Lite 用）：每次冷启动切到这个海信信号源（1281 = HDMI1）停 3 秒再切回安卓（2562），把声音通路打开（Lite 的 `HisenseBootSound`）。安卓这边有没有声音看不出区别，只能按机型写。
+`bootUnmute`（#1880，海信 HZ32E35A，安卓 4.4，只有 Lite 用）：每次冷启动把海信自己的桌面拉起来一次再回 Lite，然后用 `AudioService` 解除固件留下的静音，2 分钟内每 15 秒一轮（Lite 的 `HisenseBootSound`）。安卓这边有没有声音看不出区别，只能按机型写。
 
 `ignoresScreenBrightness`（#895，酷开 5S09_A3）：`screen_brightness` 写得进、`mActualBacklight` 也跟着变，但面板不变；控制中心不画亮度条，改为打开电视的图像设置（`openPictureSettings`，老酷开是 `com.tianci.setting` 的图像与声音）。
 

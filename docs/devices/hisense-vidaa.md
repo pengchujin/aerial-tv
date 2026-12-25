@@ -306,11 +306,18 @@ adb shell settings put global adb_enabled 0
 - 实体遥控器按主页键：固件先按组件拉起聚好看（`com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`）约 0.5–1 秒，再把 MAIN 交给 Aerial（`persist.vt.use_home_pkg=app.orchard.tv`，日志里没有守护拉回）。ADB 注入的 HOME 不经过这段，测不出来。
 - 装有 VIDAA 包时守护不开按键过滤（`keysPassThrough`）。报告人试 `filterHomeAlways`：重启前不闪，重启后主页键被吞、停在聚好看，已撤回。这一下闪是固件行为，目前没办法。
 
-## HZ32E35A（MSD6A348，安卓 4.4.4，Aerial Lite）：拔电冷启动后整机没声音（#1880，Lite 已改，待报告人验证）
+## HZ32E35A（MSD6A348，安卓 4.4.4，Aerial Lite）：拔电冷启动后整机没声音（#1880，Lite 1.55 没修好，之后又改过，待报告人验证）
 
 报告人：Lite 当默认桌面时，拔电再开机先在聚好看启动画面停约一分钟，进 Lite 后整机没声音（原桌面里也没有），切一次信号源就恢复；卸载 Lite 后正常。没声音时安卓这边全正常（未静音、15/15、ALSA 在消费数据）。日志里海信 `com.jamdeo.systemui.internal.FactoryModeManager` 一直在等默认桌面：`checkDefaultHomeActivityLaunched() for component=com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`、`DefaultHomeActivity has not been launched, wait until it gets up!`，循环不停。推测海信开机的收尾（含功放通路）要等聚好看的主页起来一次。已请报告人没声音时用 ADB 打开一次聚好看主页看声音会不会回来；回来的话，Lite 可以在这类海信上开机后先让聚好看起来一次。没有这台，没验证。
 
 2026-12-23：报告人确认冷启动没声音时，用 `SourceService`（普通 App 能绑定）切到一个信号源再切回 2562，声音就回来；只打开 LiveTv 或聚好看不行。Lite 已照此做（`HisenseBootSound`，`devices.json` 的 `bootSourceVia: 1281`，按 `VIDAA_TV` + `MSD6A348`）：开机 5 分钟内 Lite 启动时做一次，每次开机只做一次；当前不在 2562 时不动。手上没有这台，等报告人确认。没恢复时看 `logcat | grep "boot sound"`。
+
+2026-12-25：Lite 1.55 在报告人的电视上没有切源，也没有声音。没声音时 `getCurrentInputSource` 读到的是 2304（CUSTOM），不是 2562，所以 1.55 判断后什么都没做。报告人用自己的测试 App 找到了真正的原因：
+- 海信 SystemUI 的 `FactoryModeManager` 开机时等聚好看的主页起来一次，没起来就一直停在开机画面，也不执行收尾的「全局解静音」，策略静音位一直锁着。切源能重建通路，但解不开这个静音位。
+- 绑定 `com.jamdeo.tv.service/.AudioService`（普通 App 可以），调 `setAudioMuteType(0..9, false)`（事务 9），声音立即恢复，不用切源。`getMuteFlag`（事务 1）在没声音时也返回 false，不能用来判断。
+- BOOT_COMPLETED 后 3 秒拉起聚好看主页，再过 3 秒回桌面，等待循环就结束了，开机画面也很快放行；聚好看被开机画面盖着，看不到。报告人连续两次冷启动都成功。
+
+Lite 改成照这个做（`bootUnmute`），不再切源。儿童模式下不拉起聚好看，只解静音。手上没有这台，没在真机上验证；安卓 5 模拟器上用两个替身 App（同包名的服务和桌面）走过整个流程：开机后 3 秒原厂桌面起来、再 3 秒回 Lite、按键在 Lite，解静音每 15 秒一轮，每次开机只做一次，`getMuteFlag` 为 true 时跳过。
 
 ## H43E3A（VIDAA_TV，MSD6A648，安卓 6，Aerial 2.25）：从 HDMI 回来闪画面、别的 App 硬解失败；面板背光 0..30（2026-12-08，报告人逆向 + 实测，私下发来的报告）
 

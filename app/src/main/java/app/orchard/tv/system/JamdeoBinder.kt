@@ -130,6 +130,16 @@ internal class JamdeoBinder(private val component: ComponentName, private val de
             ComponentName(PACKAGE, "$PACKAGE.ConfigurationService"),
             "com.jamdeo.tv.service.IConfigurationRemoteService",
         )
+        /** On the Hisense HZ32E35A (MSD6A348, Android 4.4.4) exported to any app too (issue #1880). */
+        val audio = JamdeoBinder(
+            ComponentName(PACKAGE, "$PACKAGE.AudioService"),
+            "com.jamdeo.tv.service.IAudioRemoteService",
+        )
+
+        /** IAudioRemoteService: getMuteFlag(): boolean, the viewer's mute. */
+        const val TX_GET_MUTE_FLAG = 1
+        /** IAudioRemoteService: setAudioMuteType(int type, boolean mute): boolean. */
+        const val TX_SET_AUDIO_MUTE_TYPE = 9
 
         /** ISourceRemoteService: setCurrentInputSource(int): boolean. */
         const val TX_SET_CURRENT_INPUT_SOURCE = 1

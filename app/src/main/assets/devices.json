@@ -105,8 +105,8 @@
     {
       "models": ["VIDAA_TV"],
       "devices": ["MSD6A348"],
-      "note": "Hisense HZ32E35A (Android 4.4.4, Aerial Lite): no sound after a cold boot until the source is really switched once and back; SourceService does it for a plain app (#1880, the reporter's tests).",
-      "bootSourceVia": 1281
+      "note": "Hisense HZ32E35A (Android 4.4.4, Aerial Lite): no sound after a cold boot: the firmware waits for its own launcher to come up once before it lifts its mute (#1880, the reporter's tests).",
+      "bootUnmute": true
     }
   ]
 }

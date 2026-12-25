@@ -60,17 +60,17 @@ class DeviceProfile(
      */
     val neverFilterKeys: Boolean = false,
     /**
-     * After a cold boot, switch to this Hisense source (1281 is HDMI 1) for a moment and back to
-     * Android. Hisense HZ32E35A (MSD6A348, Android 4.4.4, Aerial Lite) boots without sound when its
-     * own launcher is not Home: the middleware never opens the sound path of Android's source, and
-     * only a real switch of source does (issue #1880, the reporter's logs and tests). Android's
-     * audio state is the same with and without sound, so nothing tells it apart. Read by Lite only.
+     * After a cold boot, bring Hisense's own launcher up once and lift the mute its firmware leaves
+     * on. Hisense HZ32E35A (MSD6A348, Android 4.4.4, Aerial Lite) boots without sound when its own
+     * launcher is not Home (issue #1880, the reporter's logs and tests; HisenseBootSound).
+     * Android's audio state is the same with and without sound, so nothing tells it apart. Read by
+     * Lite only.
      */
-    val bootSourceVia: Int = 0,
+    val bootUnmute: Boolean = false,
 ) {
     val isEmpty get() = hiddenHardware.isEmpty() && labels.isEmpty() && xiaomiSourceIds.isEmpty() &&
         xiaomiFallbackSourceIds.isEmpty() && !ignoresPictureBacklight && bootStockMs <= 0 &&
-        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys && bootSourceVia <= 0
+        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys && !bootUnmute
 
     /** The same fields `devices.json` uses, without the matching ones (models, devices, buildMajorBelow, buildAtLeast). */
     fun toJson(): JSONObject = JSONObject().apply {
@@ -83,7 +83,7 @@ class DeviceProfile(
         if (ignoresScreenBrightness) put("ignoresScreenBrightness", true)
         if (filterHomeAlways) put("filterHomeAlways", true)
         if (neverFilterKeys) put("neverFilterKeys", true)
-        if (bootSourceVia > 0) put("bootSourceVia", bootSourceVia)
+        if (bootUnmute) put("bootUnmute", true)
     }
 
     /** Where the profile in use came from, for the diagnostics. */
@@ -170,7 +170,7 @@ class DeviceProfile(
                 ignoresScreenBrightness = o.optBoolean("ignoresScreenBrightness", false),
                 filterHomeAlways = o.optBoolean("filterHomeAlways", false),
                 neverFilterKeys = o.optBoolean("neverFilterKeys", false),
-                bootSourceVia = o.optInt("bootSourceVia", 0).coerceAtLeast(0),
+                bootUnmute = o.optBoolean("bootUnmute", false),
             )
         }
 
