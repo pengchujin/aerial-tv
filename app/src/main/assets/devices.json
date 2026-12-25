@@ -1,5 +1,5 @@
 {
-  "about": "Per-model corrections; see system/DeviceProfile.kt. Entries match on ro.product.model, first match wins. buildMajorBelow: only while the first number of Build.DISPLAY is below it. Inputs are keyed by hardware id (.../HW5 is 5). A TV's own profile (Control Center input check, or ConfigReceiver device_profile) has the same fields and replaces its entry.",
+  "about": "Per-model corrections; see system/DeviceProfile.kt. Entries match on ro.product.model, first match wins. buildMajorBelow: only while the first number of Build.DISPLAY is below it. incrementalAtLeast: only from this Build.VERSION.INCREMENTAL on. Inputs are keyed by hardware id (.../HW5 is 5). A TV's own profile (Control Center input check, or ConfigReceiver device_profile) has the same fields and replaces its entry.",
   "profiles": [
     {
       "models": ["OPPOCNM632"],
@@ -107,6 +107,12 @@
       "devices": ["MSD6A348"],
       "note": "Hisense HZ32E35A (Android 4.4.4, Aerial Lite): no sound after a cold boot: the firmware waits for its own launcher to come up once before it lifts its mute (#1880, the reporter's tests).",
       "bootUnmute": true
+    },
+    {
+      "models": ["tcl_mt5879_cn"],
+      "incrementalAtLeast": 2026100921,
+      "note": "TCL / FFALCON MT5879, Android 11, firmware V8-T653T11-LF1V751: the first power key after standby is dropped as injected while Home Guard filters keys, so it took two presses; without the filter one wakes it (#1839, three reporters with the remote; #1893 #2042 #2065 the same firmware). 2025103118 has no such check. Later firmwares are taken to keep it.",
+      "neverFilterKeys": true
     }
   ]
 }

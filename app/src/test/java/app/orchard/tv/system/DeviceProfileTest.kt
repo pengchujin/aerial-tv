@@ -60,6 +60,17 @@ class DeviceProfileTest {
         assertFalse(DeviceProfile(bootUnmute = true).isEmpty)
     }
 
+    /** TCL MT5879 drops the filtered power key from firmware 2026100921 on (#1839). */
+    @Test fun incrementalConditionHolds() {
+        fun at(incremental: String) = DeviceProfile.match(json, "tcl_mt5879_cn", 0, 0, "tcl_mt5879_cn", incremental)
+        assertTrue(at("2026100921")!!.neverFilterKeys)
+        assertTrue(at("2026122001")!!.neverFilterKeys)
+        assertNull(at("2025103118"))
+        assertNull(at(""))
+        assertNull(at("eng.root.1"))
+        assertNull(DeviceProfile.match(json, "tc8000_ay30a2", 0, 0, "tc8000_ay30a2", "2026101617"))
+    }
+
     @Test fun jsonRoundTrips() {
         val p = DeviceProfile(setOf(8, 3), mapOf(6 to "HDMI 1"), mapOf(6 to 23), mapOf(7 to 25), true, bootStockMs = 1500)
         val back = DeviceProfile.parse(JSONObject(p.toJson().toString()))

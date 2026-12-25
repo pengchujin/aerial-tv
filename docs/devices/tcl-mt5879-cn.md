@@ -82,6 +82,7 @@ TCL 手机 App 有一个「把手机里的 APK 推到电视」的功能。电视
 - TCL 自己有两个无障碍服务（`com.tcl.walleve`，「小T助手」），改 `enabled_accessibility_services` 时一定要保留。
 - **长按主页键**（#1354，2026-11-07 在这台上复现并验证）：TCL 的后台管理 `com.tcl.cyberui/.taskmanager.view.TaskManagerActivity` 不导出，系统长按时由 `TclPhoneWindowManager.launchAllAppsActionForAll` 发广播 `com.tcl.action.OPEN_GLOBAL_HISTORY` 给 cyberui 导出、无权限的 `com.tcl.global.history.receiver.GlobalHistoryReceiver`，它再打开后台管理。守护过滤主页键时长按原来走 `GLOBAL_ACTION_RECENTS`，在这台上什么都不出；现在按住主页键（长按超时后）发同一个广播。`hid` 造的 USB 遥控器按住 1.5 秒：从 Aerial 和 AIDA64 都打开后台管理，再短按回 Aerial。注意 shell 的 `input keyevent` 不经过守护的按键过滤，用它测会得到误导的结果。
 - tc8000_ay30a2 的待机唤醒（#1316，2026-11-07 报告人的日志）：第一次按电源键时 `into_wake_up ... wakeup_pkg:system_server` 后 `TclPowerManagerService: interceptStrWakeup ret = true`，电视又挂起（黑屏、断网），第二次按是 `wakeup_pkg:NotInjected` 才正常。开 `guard_off_in_standby`（息屏时 `stopped filtering keys`、守护退出）照样被拦，所以不能确定是守护注入的按键；和 #371 的现象同一台机型。等报告人完全关守护做对照。
+- **固件 2026100921（V8-T653T11-LF1V751）待机后要按两次电源键**（#1839 #1893 #2042 #2065）：守护过滤按键时，电源键由 system_server 重新送出，固件记成 `wakeup_pkg:system_server`，`interceptStrWakeup` 返回 true，亮约 2 秒又睡回去。三位报告人用真遥控器对照，`neverFilterKeys` 后都是一次点亮；`guard_off_in_standby` 没用（挂起前来不及摘掉过滤器），开着它反而让唤醒后回 Aerial 慢 2–3 秒，建议关掉。2.36 起这版固件（和以后的）默认不过滤。我们这台是 2025103118，没有这段判断，不受影响，也复现不了。
 - 待机时网络 ADB 会断，但 adbd 不会被关；唤醒后能直接重连。
 
 ## 设置入口
