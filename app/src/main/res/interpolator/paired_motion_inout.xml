@@ -1,0 +1,4 @@
+<!-- Spread the Home fade across more of the existing window animation. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.42" android:controlY1="0"
+    android:controlX2="0.36" android:controlY2="1" />

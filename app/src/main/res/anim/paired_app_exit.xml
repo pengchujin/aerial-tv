@@ -1,0 +1,9 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:zAdjustment="top" android:shareInterpolator="false">
+    <scale android:interpolator="@interpolator/paired_motion_drawer"
+        android:fromXScale="1" android:toXScale="0.92"
+        android:fromYScale="1" android:toYScale="0.92"
+        android:pivotX="50%" android:pivotY="50%" android:duration="320" />
+    <alpha android:interpolator="@interpolator/paired_motion_inout"
+        android:fromAlpha="1" android:toAlpha="0" android:duration="320" />
+</set>

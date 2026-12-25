@@ -1331,7 +1331,11 @@ class MainActivity : ComponentActivity() {
             if (HisiliconTpvSources.open(this, app.launchIntent())) return
             if (DroidlogicTvControl.openHaier(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
-            startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
+            val launch = settingsLaunchIntent(this, app.launchIntent())
+            if (AerialSettings.pairedMotion && options != null && app.source == null && app.shortcut == null &&
+                !SystemProbe.isSettingsApp(this, app.packageName) &&
+                WindowMotion.tryStart(this, launch, returning = false)) return
+            startActivity(launch, options)
         } catch (e: Exception) {
             // XGIMI (GMUI): nothing answers the passthrough intent a source tile carries, so the tile
             // opens the source page of its settings service instead (issue #241).

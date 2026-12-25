@@ -324,6 +324,13 @@ fun WallpaperSheet(
                             )
                         },
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        Choices(
+                            R.string.st_paired_motion, stringResource(R.string.st_paired_motion_hint), note,
+                            listOf(false to R.string.st_off, true to R.string.st_on),
+                            AerialSettings.pairedMotion, AerialSettings::choosePairedMotion,
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(22.dp))

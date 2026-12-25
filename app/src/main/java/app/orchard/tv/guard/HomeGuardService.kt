@@ -36,6 +36,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.orchard.tv.MainActivity
+import app.orchard.tv.WindowMotion
 import app.orchard.tv.dream.AerialDream
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.system.BootOpen
@@ -1965,8 +1966,9 @@ class HomeGuardService : AccessibilityService() {
                 DiagLog.i("guard: Home key taken before the system saw it; bringing Aerial back")
                 // Over Aerial's screensaver, Home closes it. Not counted toward a double press: an IR
                 // remote's press can come twice (TCL MT5879), and the second opened the recent apps.
-                lastHomeUpAt = if (AerialDream.endForHome()) Long.MIN_VALUE / 2 else event.eventTime
-                goHome()
+                val endedDream = AerialDream.endForHome()
+                lastHomeUpAt = if (endedDream) Long.MIN_VALUE / 2 else event.eventTime
+                goHome(fromKey = !endedDream)
                 closeSystemDialogs()
             }
         }
@@ -2818,7 +2820,7 @@ class HomeGuardService : AccessibilityService() {
         return performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
-    private fun goHome(woke: Boolean = false, reopenBoot: Boolean = false) {
+    private fun goHome(woke: Boolean = false, reopenBoot: Boolean = false, fromKey: Boolean = false) {
         if (!GuardSetup.isUserUnlocked(this)) return
         // Starting an activity can light the screen: on OPPO K9 the TV came back on by itself a few
         // seconds into standby (issue #22). The screen-on check takes over at wake instead.
@@ -2837,6 +2839,9 @@ class HomeGuardService : AccessibilityService() {
         runCatching {
             val intent = MainActivity.bringBackIntent(this).putExtra(MainActivity.EXTRA_WOKE, woke)
                 .putExtra(MainActivity.EXTRA_REOPEN_BOOT, reopenBoot)
+            // Only a directly intercepted Home press, never boot, wake or guard recovery.
+            if (fromKey && lastWindow?.first != packageName &&
+                WindowMotion.tryStart(this, intent, returning = true)) return@runCatching
             if (!startPastHomeHold(intent)) startActivity(intent)
         }.onFailure { Log.w(TAG, "could not bring Aerial Home to the front", it) }
     }
