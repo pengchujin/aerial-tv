@@ -59,6 +59,14 @@ Amlogic 平台、Android 6.0.x 的一批小米电视和盒子，问题基本相�
 
 米家的局域网控制（MiIO，UDP 54321，属 uid 1000）只在 PatchWall 上过前台之后才启动；Aerial 接管开机后 PatchWall 一直不上前台，它就不起来，米家显示离线。起来之后被 Aerial 盖住也不会停。推送通道（`SmartHome-Push`）是好的。App 没法直接启动这个系统服务；可能的办法是开机先让 PatchWall 露一下（像 `bootStockMs`），代价是每次开机先看到几秒小米桌面。待报告人查清 54321 属于哪个进程再定。
 
+后续：1.86 起 `bootStockMs` 上限 45 秒，报告人写 45000 后两次开机米家都在线；2.16 恢复出厂后不写也在线（22.4.15，三次冷启动）。
+
+## 开机后「无线投屏」等内置应用被禁用（#2125，MiTV4-ANSM0，固件 20.3.6.2057，报告人实测）
+
+固件在 `BOOT_COMPLETED` 后约 3 秒把 12 个内置包设为禁用（`enabled=2`，两次重启是同一批：`com.xiaomi.mitv.smartshare`、`com.xiaomi.miplay`、`com.xiaomi.mi_connect_service`、`com.duokan.airkan.tvbox`、`com.xiaomi.smarthome.tv`、`com.xiaomi.voicecontrol` 等），PatchWall 首页起来后才逐个启用（实测约 25 秒全部恢复）。Aerial 开机就接管，它们就一直禁用，投屏搜不到电视、米家离线、磁贴消失；等 4 分钟也不会自己好。`pm enable` 从 shell 调用会被拒绝，Aerial 也没有这个权限。
+
+和上一节是同一件事（`com.xiaomi.miplay` 就在这批里）。可以试 `bootStockMs` 45000；这台已有自己的 device profile，写的时候要带上原来的字段（自己的 profile 是整个替换内置的，不合并）。在这个固件上还没有验证。
+
 ## 安卓 4.x 的小米（Lite）
 
 - **小米电视 3S 48（MiTV3S-48 / hancock，MStar，4.4.4，#1157）**：主页键直接回 PatchWall，不弹「使用哪个应用」；PatchWall 应用信息里「清除默认设置」是灰的。`pm disable-user` 会被系统杀掉，报告人用 `pm block com.mitv.tvhome` 冻结后 Lite 成了唯一桌面，但 PatchWall 进程里的原厂信号源弹窗也跟着没了。冻结系统桌面不推荐（AGENTS.md），不写进安装说明；不冻结时 Lite 只能当普通 App 用。重启后网络 ADB 约 3 分钟才连得上。
