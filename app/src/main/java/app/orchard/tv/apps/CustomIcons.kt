@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import app.orchard.tv.wallpaper.Images
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -56,15 +57,25 @@ object CustomIcons {
     /** The app's picture at tile size, or null. Off the main thread. */
     fun load(pkg: String): Bitmap? = if (has(pkg)) BitmapFactory.decodeFile(fileFor(pkg).path) else null
 
-    /** Stores [input] as the app's picture. Off the main thread; false if it is not an image. */
+    /** Stores [input] as the app's picture. Off the main thread; false on decode or write failure. */
     fun save(pkg: String, input: InputStream, cacheDir: File): Boolean {
-        val tmp = File.createTempFile("icon", ".bin", cacheDir)
+        val tmp = try {
+            File.createTempFile("icon", ".bin", cacheDir)
+        } catch (_: IOException) {
+            return false
+        }
         return try {
             tmp.outputStream().use { input.copyTo(it) }
             val bmp = Images.decodeCover(tmp, W, H) ?: return false
-            fileFor(pkg).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            bmp.recycle()
-            true
+            // Reuse the upload file so a partial PNG never replaces the previous icon.
+            try {
+                tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } &&
+                    tmp.length() > 0 && tmp.renameTo(fileFor(pkg))
+            } finally {
+                bmp.recycle()
+            }
+        } catch (_: IOException) {
+            false
         } finally {
             tmp.delete()
         }
