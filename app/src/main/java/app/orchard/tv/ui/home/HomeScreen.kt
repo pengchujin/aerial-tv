@@ -20,11 +20,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,9 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import app.orchard.tv.ui.components.frozenDisplay
 import androidx.compose.ui.graphics.Color
@@ -69,6 +76,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.orchard.tv.CcPage
 import app.orchard.tv.ControlCenterFocus
@@ -81,6 +89,8 @@ import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.apps.AppEntry
+import app.orchard.tv.channels.ChannelPrograms
+import app.orchard.tv.ui.components.Pressable
 import app.orchard.tv.ui.control.ControlCenter
 import app.orchard.tv.ui.wallpaper.SheetCovers
 import app.orchard.tv.ui.wallpaper.WallpaperSheet
@@ -444,6 +454,44 @@ fun HomeScreen(
         runCatching { requester(app.key).requestFocus() }
     }
 
+    // One row at a time. At rest only the app row over the wallpaper; Up swaps it for
+    // the focused app's channel row along the bottom (apps hidden). Down, Back or Home
+    // swaps back, focus returning to the app it came from. Up again from the channel row
+    // (or Up on an app with no cards) moves to the status pill, where OK opens Control
+    // Center; Down walks back pill -> card -> app. Nothing channel-related loads
+    // while hidden, and closing releases all card art (see releaseRowArt).
+    var channelOpen by remember { mutableStateOf(false) }
+    var channelClosedAt by remember { mutableStateOf(0L) }
+    var focusedCard by remember { mutableStateOf<ChannelPrograms.Card?>(null) }
+    val cardRequesters = remember { mutableMapOf<Long, FocusRequester>() }
+    fun cardRequester(id: Long) = cardRequesters.getOrPut(id) { FocusRequester() }
+    fun closeChannel() {
+        channelOpen = false
+        pillFocused = false
+        channelClosedAt = android.os.SystemClock.uptimeMillis()
+        focusedCard = null
+        focusApp(focusedIndex.coerceAtLeast(0))
+    }
+    // Focus chain: app row -Up-> channel row -Up-> status pill (OK/Menu there
+    // opens Control Center); Down walks back pill -> card -> app row. An app with no
+    // cards goes app row -Up-> pill directly, Down back to the app.
+    fun focusPill() {
+        // Only claim the pill once focus really lands, or a failed request would
+        // leave pillFocused stuck true over a focused card (Up then swallowed).
+        if (runCatching { pillRequester.requestFocus() }.getOrDefault(false)) pillFocused = true
+    }
+    fun focusCardBack() {
+        val cards = ChannelPrograms.cardsFor(apps.getOrNull(focusedIndex)?.packageName)
+            .filter { it.posterUri !in ChannelPrograms.failedArt }.take(5)
+        val back = cards.firstOrNull { it.id == focusedCard?.id } ?: cards.firstOrNull()
+        if (back != null) {
+            focusedCard = back
+            if (runCatching { cardRequester(back.id).requestFocus() }.getOrDefault(false)) {
+                pillFocused = false
+            }
+        } else closeChannel()
+    }
+
     // First focus once the apps are in; afterwards, put focus back wherever it was when an overlay closes.
     LaunchedEffect(vm.loaded, overlay) {
         if (!vm.loaded || overlay != Overlay.None) return@LaunchedEffect
@@ -451,6 +499,34 @@ fun HomeScreen(
         val wanted = focusAfterOverlay
         focusAfterOverlay = null
         if (wanted != null) { focusedKey = wanted; pillFocused = false }
+        // The panel was opened over the channel row and the row is still out
+        // under it: focus goes back to where it came from, never to the hidden app
+        // tile (its onFocused would close the row). Home is the exception: it closes
+        // the row itself (homeResetPending), so it owns the focus then.
+        if (channelOpen && wanted == null && !vm.homeResetPending && pillFocused) {
+            // The panel was opened from the pill over the row: back to the pill,
+            // Down from there returns to the card.
+            runCatching { pillRequester.requestFocus() }
+            return@LaunchedEffect
+        }
+        if (channelOpen && wanted == null && !vm.homeResetPending) {
+            pillFocused = false
+            val cards = ChannelPrograms.cardsFor(apps.getOrNull(focusedIndex)?.packageName)
+                .filter { it.posterUri !in ChannelPrograms.failedArt }.take(5)
+            val back = cards.firstOrNull { it.id == focusedCard?.id } ?: cards.firstOrNull()
+            if (back != null) {
+                focusedCard = back
+                repeat(10) {
+                    withFrameNanos { }
+                    if (!channelOpen || pillFocused) return@LaunchedEffect
+                    if (runCatching { cardRequester(back.id).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                }
+                return@LaunchedEffect
+            }
+            // Every card went while the panel was up: fall through to the app row.
+            channelOpen = false
+            focusedCard = null
+        }
         val index = apps.indexOfFirst { it.key == focusedKey }
         // A tile that went while the overlay was up (hidden, put in a folder, a folder ungrouped)
         // leaves focus where it was.
@@ -482,12 +558,15 @@ fun HomeScreen(
         if (windowFocused && vm.homeResetPending && vm.loaded) {
             withFrameNanos { }
             dragged = false
-            focusApp(0)
+            // Home while the channel row is out restores the app row and the
+            // app it came from, instead of resetting to the first tile.
+            if (channelOpen) closeChannel() else focusApp(0)
             vm.homeResetPending = false
         }
     }
 
     BackHandler(enabled = overlay == Overlay.None && moving == null) {
+        if (channelOpen) { closeChannel(); return@BackHandler }
         // tvOS: Back from inside the grid returns to the top row; Back on the top row starts the
         // screensaver. A grid scrolled by touch counts as being inside it.
         val scrolled = dragged && scroll.value > 1f
@@ -523,6 +602,85 @@ fun HomeScreen(
                     return@onPreviewKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // Channel row keys. Up on the shelf opens the row (only for an app
+                // that publishes cards); Up again from the row goes to the status pill
+                // (OK there opens Control Center), as does Up on an app with no cards;
+                // Down walks back pill -> card -> app row, Back/Home restore the app row;
+                // Left/Right walk the cards and never leak focus to the shelf.
+                if (overlay == Overlay.None && kidsLock == null && !Restricted.active) {
+                    val code = e.nativeKeyEvent.keyCode
+                    // Long-press repeats never toggle the row or spill into the grid: a
+                    // held Down that closed the row refreshes its guard on every repeat,
+                    // so it can never walk on into the grid while still held.
+                    if (e.nativeKeyEvent.repeatCount > 0 &&
+                        (channelOpen || code == NativeKeyEvent.KEYCODE_DPAD_UP ||
+                            (code == NativeKeyEvent.KEYCODE_DPAD_DOWN &&
+                                android.os.SystemClock.uptimeMillis() - channelClosedAt < 600))
+                    ) {
+                        if (code == NativeKeyEvent.KEYCODE_DPAD_DOWN && !channelOpen) {
+                            channelClosedAt = android.os.SystemClock.uptimeMillis()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    val shelfApp = apps.getOrNull(focusedIndex)
+                    val cards = if (AerialSettings.channelRows && Wallpapers.isVideo())
+                        ChannelPrograms.cardsFor(shelfApp?.packageName)
+                            .filter { it.posterUri !in ChannelPrograms.failedArt }.take(5)
+                    else emptyList()
+                    when (code) {
+                        NativeKeyEvent.KEYCODE_HOME -> {
+                            if (channelOpen) { closeChannel(); return@onPreviewKeyEvent true }
+                        }
+                        NativeKeyEvent.KEYCODE_MENU -> {
+                            // No app menu for the hidden app row while cards are out;
+                            // on the pill Menu still opens Control Center (below).
+                            if (channelOpen && !pillFocused) return@onPreviewKeyEvent true
+                        }
+                        NativeKeyEvent.KEYCODE_DPAD_UP -> {
+                            // The pill is the top of the chain; Up there stays.
+                            if (pillFocused) return@onPreviewKeyEvent true
+                            // Up from the channel row goes to the status pill, the
+                            // row staying out below it; OK there opens the panel.
+                            if (channelOpen) { focusPill(); return@onPreviewKeyEvent true }
+                            if (focusedRow == 0 && cards.isNotEmpty()) {
+                                channelOpen = true
+                                return@onPreviewKeyEvent true
+                            }
+                            // No cards for this app: Up goes straight to the pill.
+                            // Only in the channel-row setup (video wallpaper + rows
+                            // on); otherwise Up keeps its old road to the pill.
+                            if (focusedRow == 0 && shelfApp != null &&
+                                AerialSettings.channelRows && Wallpapers.isVideo()
+                            ) {
+                                focusPill()
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                        NativeKeyEvent.KEYCODE_DPAD_DOWN -> {
+                            // Down walks the chain back: pill -> card -> the
+                            // one app row, focus back on the app it came from; the
+                            // grid is reached the old way, Down from the app row.
+                            if (channelOpen && pillFocused) { focusCardBack(); return@onPreviewKeyEvent true }
+                            if (channelOpen) { closeChannel(); return@onPreviewKeyEvent true }
+                        }
+                        NativeKeyEvent.KEYCODE_DPAD_CENTER, NativeKeyEvent.KEYCODE_ENTER,
+                        NativeKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            // Focus may still be on the (now hidden) app tile for a frame
+                            // or two while the row opens; OK then must not launch it.
+                            if (channelOpen && !pillFocused && focusedCard == null) return@onPreviewKeyEvent true
+                        }
+                        NativeKeyEvent.KEYCODE_DPAD_LEFT, NativeKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (channelOpen && pillFocused) { focusCardBack(); return@onPreviewKeyEvent true }
+                            if (channelOpen && cards.isNotEmpty()) {
+                                val at = cards.indexOfFirst { it.id == focusedCard?.id }
+                                val next = (at + if (code == NativeKeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                                    .coerceIn(0, cards.lastIndex)
+                                runCatching { cardRequester(cards[next].id).requestFocus() }
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                    }
+                }
                 when (e.nativeKeyEvent.keyCode) {
                     NativeKeyEvent.KEYCODE_MENU -> {
                         if (kidsLock != null) return@onPreviewKeyEvent true
@@ -637,7 +795,86 @@ fun HomeScreen(
             }
         }
 
-        val ambientApp = apps.getOrNull(focusedIndex) ?: apps.firstOrNull()
+        val focusedApp = apps.getOrNull(focusedIndex) ?: apps.firstOrNull()
+        val ambientApp = focusedApp
+
+        // Channel rows over a video wallpaper: the focused app's preview-program
+        // cards take the bottom row's place; no full-screen poster backdrop, the
+        // wallpaper stays behind the row.
+        val channelsOn = AerialSettings.channelRows && Wallpapers.isVideo()
+        LaunchedEffect(channelsOn) {
+            if (channelsOn) ChannelPrograms.start(appContext) else ChannelPrograms.stop()
+        }
+        DisposableEffect(Unit) {
+            onDispose { ChannelPrograms.stop() }
+        }
+        // The focused app's program cards (empty for apps that publish none: no row).
+        // Failed art hides its card (no black boxes). While the row is hidden,
+        // nothing here loads: no thumbnails, no backdrop, only the wallpaper is resident.
+        // The row always shows five cards (below), so focus, prefetch and
+        // drawing agree.
+        val channelCards = if (channelsOn) ChannelPrograms.cardsFor(focusedApp?.packageName)
+            .filter { it.posterUri !in ChannelPrograms.failedArt }.take(5) else emptyList()
+        // Opening the row prefetches its thumbnails and puts focus on the first card;
+        // it then stays open until Up/Down/Back closes it.
+        LaunchedEffect(channelOpen) {
+            if (!channelOpen) return@LaunchedEffect
+            val first = channelCards.firstOrNull()
+            if (first == null) { closeChannel(); return@LaunchedEffect }
+            ChannelPrograms.prefetch(channelCards)
+            // Focus may need a frame or two while the row slides in; retry until it lands.
+            repeat(10) {
+                withFrameNanos { }
+                if (focusedCard != null || pillFocused || !channelOpen) return@LaunchedEffect
+                runCatching { cardRequester(first.id).requestFocus() }
+            }
+        }
+        // A card whose art failed leaves the row: if it held focus, move to the first
+        // remaining card; if none remain, close back to the shelf with focus restored.
+        LaunchedEffect(channelCards.map { it.id }) {
+            if (!channelOpen) return@LaunchedEffect
+            ChannelPrograms.prefetch(channelCards)
+            val fc = focusedCard
+            if (fc != null && channelCards.none { it.id == fc.id }) {
+                val first = channelCards.firstOrNull()
+                if (first == null) closeChannel()
+                else if (pillFocused) focusedCard = first
+                else runCatching { cardRequester(first.id).requestFocus() }
+            }
+        }
+        // Anything else taking the screen closes the row. The
+        // panel and the sheets reached from it (Personalize, hidden apps, PIN, Kids
+        // setup) keep the row out underneath, so closing them returns to the card;
+        // a folder or app menu cannot be reached from the row and still closes it.
+        LaunchedEffect(overlay, vm.screensaverVisible, pastShelf, inGrid, moving, Restricted.active) {
+            if (channelOpen && (overlay is Overlay.Folder || overlay is Overlay.AppMenu ||
+                    vm.screensaverVisible || pastShelf || inGrid || moving != null ||
+                    Restricted.active)) {
+                channelOpen = false
+                focusedCard = null
+            }
+        }
+        // The app row and its plate fade out as the channel row takes the bottom.
+        // Read in the draw phase only (plate/tile lambdas), so the fade does not
+        // recompose Home every frame on the Lite GPU.
+        val channelAlpha = animateFloatAsState(
+            if (channelOpen) 1f else 0f,
+            if (reduced) snap() else tween(if (channelOpen) 320 else 260, easing = Motion.EaseOut),
+            label = "channel-row",
+        )
+        // Memory: once the row has faded, no card art stays resident. Reopening
+        // inside the delay cancels the release; the disk cache makes reopening fast.
+        var channelWasOpen by remember { mutableStateOf(false) }
+        LaunchedEffect(channelOpen) {
+            if (channelOpen) channelWasOpen = true
+            else if (channelWasOpen) {
+                delay(420)
+                if (!channelOpen) {
+                    channelWasOpen = false
+                    ChannelPrograms.releaseRowArt()
+                }
+            }
+        }
 
         val dragState = rememberDraggableState { delta ->
             dragged = true
@@ -763,7 +1000,9 @@ fun HomeScreen(
                 wallpaper = Wallpapers.selectedId,
                 glassAwaitsStop = Wallpapers.selectedId == Wallpapers.LIVE && clipGlass == null,
                 gridGlass = clipGlass,
+                plateAlpha = { 1f }, // the glass plate stays under the channel row
             )
+
 
             // Before Android 7 there is no picture of Home under Control Center (issue #466), so the
             // GPU draws every tile again under the panel each frame. Lite there once let the clock and
@@ -835,11 +1074,13 @@ fun HomeScreen(
                             focusRequester = requester(app.key),
                             enabled = gridEnabled,
                             moving = moving == app.key,
-                            opacity = { 1f - saverFade() },
+                            opacity = { (1f - saverFade()) * (1f - channelAlpha.value) },
                             onFocused = {
                                 focusedKey = app.key
                                 lastFocusedIndex = index
                                 pillFocused = false
+                                focusedCard = null
+                                if (channelOpen) channelOpen = false
                             },
                             onClick = { bounds ->
                                 val mover = moving
@@ -895,6 +1136,112 @@ fun HomeScreen(
             }
         }
 
+        // While the channel row is out, taps outside its cards restore the app
+        // row instead of hitting the hidden tiles underneath.
+        if (channelOpen) Box(
+            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { closeChannel() } },
+        )
+        // Channel row: the focused app's preview-program cards along the bottom,
+        // in the app row's place (never two rows). Only apps that publish cards get a
+        // row; the rest keep the wallpaper. Cards open their deep link; no full-screen
+        // poster backdrop for any app, the wallpaper stays behind every row.
+        val showChannelRow = channelOpen && channelsOn && channelCards.isNotEmpty() &&
+            overlay == Overlay.None && gridEnabled && kidsLock == null && !Restricted.active &&
+            !pastShelf && !inGrid && moving == null && !vm.screensaverVisible
+        AnimatedVisibility(
+            visible = showChannelRow,
+            enter = if (reduced) fadeIn(tween(1)) else slideInVertically(tween(320, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(320)),
+            exit = fadeOut(tween(if (reduced) 1 else 220)),
+        ) {
+            // Always five cards filling the glass plate's inner width
+            // whatever homeColumns is (4/5/6). No app-name label: the height
+            // it took goes to the cards, centred in the plate (PlatePadV/2 of
+            // glass above and below), so they never spill past it.
+            val cardGap = gridGap(5)
+            val cardW = (metrics.pitchX * (columns - 1) + metrics.tileW - cardGap * 4) / 5
+            val cardH = metrics.tileH + PlatePadV
+            val rowY = metrics.topRowY - PlatePadV / 2
+            Column(
+                Modifier
+                    .offset(x = metrics.margin, y = rowY)
+                    .graphicsLayer { alpha = 1f - toSaver.value },
+            ) {
+                Row {
+                    channelCards.forEachIndexed { index, card ->
+                        key(card.id) {
+                            val thumbTick = ChannelPrograms.thumbTick
+                            val thumb = remember(card.posterUri, thumbTick) { ChannelPrograms.thumb(card) }
+                            Pressable(
+                                enabled = gridEnabled && kidsLock == null,
+                                onClick = {
+                                    channelOpen = false
+                                    focusedCard = null
+                                    // Deep link only into the publishing app itself; anything
+                                    // else falls back to launching that app normally.
+                                    val uri = card.intentUri
+                                    val intent = if (uri != null) runCatching {
+                                        Intent.parseUri(uri, Intent.URI_INTENT_SCHEME)
+                                    }.getOrNull() else null
+                                    val target = intent?.component?.packageName ?: intent?.`package`
+                                    if (intent != null && target == card.packageName) onOpen(intent)
+                                    else focusedApp?.let { onLaunch(it, null) }
+                                },
+                                modifier = Modifier
+                                    .focusRequester(cardRequester(card.id))
+                                    .width(cardW)
+                                    .height(cardH)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2A3A52), Color(0xFF141A26)))),
+                                label = card.title,
+                            ) { state ->
+                                if (thumb != null) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        // Centre-crop the thumbnail to the card's
+                                        // aspect instead of stretching it: crop
+                                        // the longer source axis, never distort.
+                                        val dstW = size.width.roundToInt().coerceAtLeast(1)
+                                        val dstH = size.height.roundToInt().coerceAtLeast(1)
+                                        val target = dstW.toFloat() / dstH
+                                        val srcW = thumb.width
+                                        val srcH = thumb.height
+                                        val cropW: Int
+                                        val cropH: Int
+                                        if (srcW.toFloat() / srcH > target) {
+                                            cropW = (srcH * target).roundToInt().coerceIn(1, srcW)
+                                            cropH = srcH
+                                        } else {
+                                            cropW = srcW
+                                            cropH = (srcW / target).roundToInt().coerceIn(1, srcH)
+                                        }
+                                        drawImage(
+                                            thumb,
+                                            srcOffset = IntOffset((srcW - cropW) / 2, (srcH - cropH) / 2),
+                                            srcSize = IntSize(cropW, cropH),
+                                            dstOffset = IntOffset.Zero,
+                                            dstSize = IntSize(dstW, dstH),
+                                        )
+                                    }
+                                }
+                                BasicText(
+                                    card.title,
+                                    style = Type.Caption.copy(color = Color.White),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .background(Color(0x99000000))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                if (state.focused && focusedCard?.id != card.id) {
+                                    LaunchedEffect(card.id) { focusedCard = card }
+                                }
+                            }
+                            if (index < channelCards.lastIndex) Spacer(Modifier.width(cardGap))
+                        }
+                    }
+                }
+            }
+        }
         homeShot?.let { shot -> Canvas(Modifier.fillMaxSize()) { drawImage(shot) } }
         PanelBackdrop(Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }, { backdropFrost }, { backdropVeil })
 
