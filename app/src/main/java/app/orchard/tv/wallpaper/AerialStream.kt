@@ -260,16 +260,17 @@ object AerialStream {
     /**
      * The key frame of [film]'s 1080p file nearest [atMs], at [w]×[h], read and decoded in this
      * process (FilmKeyFrame), one at a time. From disk where the film was played in 1080p, else
-     * from Apple, about the index and the frame (0.3-0.8 MB), not kept.
+     * from Apple, about the index and the frame (0.3-0.8 MB), not kept. [soon]: Home is seen and
+     * waits on it, an app opening beside it (LiveWallpaper.leaveOnPicture).
      */
-    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int): FilmKeyFrame.Frame =
+    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int, soon: Boolean = false): FilmKeyFrame.Frame =
         runInterruptible(keyFrames) {
             // Behind whatever else wants the CPU: the screensaver starting beside it took 1.7-2.1 s
             // to its first frame instead of 1.0 (Xiaomi MiTV-MFTR0). Given back after: the thread
             // is one of Dispatchers.IO's.
             val tid = android.os.Process.myTid()
             val before = android.os.Process.getThreadPriority(tid)
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            android.os.Process.setThreadPriority(if (soon) android.os.Process.THREAD_PRIORITY_DEFAULT else android.os.Process.THREAD_PRIORITY_BACKGROUND)
             try {
                 val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
                 val uri = android.net.Uri.parse(film.url(AerialQuality.Hd))

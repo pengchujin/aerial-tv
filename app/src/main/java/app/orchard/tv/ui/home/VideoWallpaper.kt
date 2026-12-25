@@ -537,6 +537,3 @@ private const val CATCH_UP_WAIT_MS = 1_500L
 
 /** The picture's spot is near enough where the film was let go: no catching up. */
 private const val SAME_SPOT_MS = 1_500L
-
-/** How long a video wallpaper holds its decoder for its frame on the way into an app. */
-private const val LEAVE_HELD_MS = 700L
