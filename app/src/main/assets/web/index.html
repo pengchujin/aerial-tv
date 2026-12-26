@@ -2425,6 +2425,7 @@ function renderKids() {
   else if (k.lock === 'day') line = t('kids_lock_day');
   else if (k.lock === 'late') line = t('kids_lock_late', { from: minClock(k.startMinute), to: minClock(k.endMinute) });
   else if (k.lock === 'break') line = t('kids_lock_break');
+  else if (k.allowToday) line = t('kids_nolimit');
   else if (k.allowUntil) line = t('kids_allowed', { time: clockOf(k.allowUntil) });
   else if (k.limitMin) line = t('kids_left', { left: fmtMin(Math.max(0, k.limitMin - (k.usedMin || 0))) });
   else line = t('kids_nolimit');
