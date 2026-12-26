@@ -219,6 +219,7 @@
     <string name="pin_create_hint">Четыре цифры. Сохраните его в надёжном месте: если он забыт, сбросить его можно только с компьютера по ADB.</string>
     <string name="pin_confirm">Введите ещё раз</string>
     <string name="pin_wrong">Неверный PIN-код. Попробуйте ещё раз.</string>
+    <string name="pin_wait">Слишком много попыток. Повторите через %1$d с.</string>
     <string name="pin_mismatch">PIN-коды не совпадают. Выберите заново.</string>
     <string name="pin_kind_hint">Цифры вводятся цифровыми клавишами или с клавиатуры на экране. Стрелки — это четыре нажатия клавиш со стрелками, и ребёнок рядом ничего не увидит.</string>
     <string name="pin_kind_digits">Четыре цифры</string>

@@ -219,6 +219,7 @@
     <string name="pin_create_hint">Төрт сан. Оны сенімді жерде сақтаңыз: ұмытып қалсаңыз, оны тек компьютерден ADB арқылы ғана өшіруге болады.</string>
     <string name="pin_confirm">Қайта енгізіңіз</string>
     <string name="pin_wrong">PIN-код дұрыс емес. Қайталап көріңіз.</string>
+    <string name="pin_wait">Әрекет тым көп. %1$d с кейін қайталаңыз.</string>
     <string name="pin_mismatch">Екі PIN-код сәйкес келмейді. Қайтадан таңдаңыз.</string>
     <string name="pin_kind_hint">Сандар сандық пернелермен немесе экрандағы пернетақтамен енгізіледі. Көрсеткілер — көрсеткі пернелерін төрт рет басу, қасындағы бала ештеңе көрмейді.</string>
     <string name="pin_kind_digits">Төрт сан</string>

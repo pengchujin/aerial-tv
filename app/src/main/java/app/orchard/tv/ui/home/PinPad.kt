@@ -59,6 +59,7 @@ import app.orchard.tv.ui.theme.GlyphIcon
 import app.orchard.tv.ui.theme.Motion
 import app.orchard.tv.ui.theme.Palette
 import app.orchard.tv.ui.theme.Type
+import kotlinx.coroutines.delay
 
 /** [Verify] checks the PIN without unlocking the rest for a while (Kids mode: leaving it, more time). */
 enum class PinMode { Unlock, Verify, Create }
@@ -92,6 +93,14 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
     var entered by remember { mutableStateOf("") }
     var first by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
+    // Seconds left on a wait after repeated wrong entries (issue #2143); 0 while input is taken.
+    var wait by remember { mutableStateOf(AerialSettings.pinWaitSeconds()) }
+    LaunchedEffect(wait > 0) {
+        while (wait > 0) {
+            delay(500)
+            wait = AerialSettings.pinWaitSeconds()
+        }
+    }
     // Null while a new PIN's kind is still to be chosen.
     var arrows by remember { mutableStateOf(if (mode != PinMode.Create) AerialSettings.pinArrows else null) }
     val one = remember { FocusRequester() }
@@ -109,7 +118,7 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
     }
 
     fun complete(pin: String) {
-        when (mode) {
+        if (wait <= 0) when (mode) {
             PinMode.Unlock -> if (AerialSettings.unlock(pin)) onDone() else error = R.string.pin_wrong
             PinMode.Verify -> if (AerialSettings.pinMatches(pin)) onDone() else error = R.string.pin_wrong
             PinMode.Create -> when (val earlier = first) {
@@ -118,16 +127,17 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
                 else -> { first = null; error = R.string.pin_mismatch }
             }
         }
+        wait = AerialSettings.pinWaitSeconds()
         entered = ""
     }
 
     fun type(digit: Char) {
-        if (entered.length >= PIN_LENGTH) return
+        if (wait > 0 || entered.length >= PIN_LENGTH) return
         entered += digit
         if (entered.length == PIN_LENGTH) complete(entered)
     }
 
-    fun erase() { entered = entered.dropLast(1) }
+    fun erase() { if (wait <= 0) entered = entered.dropLast(1) }
 
     val title = when {
         mode != PinMode.Create -> R.string.pin_enter
@@ -180,8 +190,8 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
             BasicText(stringResource(title), style = Type.Title)
             Spacer(Modifier.height(6.dp))
             BasicText(
-                stringResource(error ?: hint),
-                style = Type.Caption.copy(color = if (error != null) Palette.Red else Palette.SecondaryLabel, textAlign = TextAlign.Center),
+                if (wait > 0) stringResource(R.string.pin_wait, wait) else stringResource(error ?: hint),
+                style = Type.Caption.copy(color = if (wait > 0 || error != null) Palette.Red else Palette.SecondaryLabel, textAlign = TextAlign.Center),
                 modifier = Modifier.widthIn(max = 340.dp),
             )
             if (arrows == null) {

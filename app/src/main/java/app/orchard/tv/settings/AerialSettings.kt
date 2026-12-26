@@ -209,6 +209,9 @@ object AerialSettings {
     private var unlockedUntil = 0L
     private const val UNLOCK_MS = 10 * 60 * 1000L
 
+    /** Wrong PIN entries and their wait (issue #2143), kept in the same preferences across starts. */
+    private var pinGuard = PinGuard(now = System::currentTimeMillis)
+
     /**
      * Minutes of no input on Home before Aerial's screensaver starts (issue #66). The firmware's own
      * screensaver still caps it: Aerial starts just ahead of that one, see MainActivity.
@@ -249,6 +252,12 @@ object AerialSettings {
         pinHash = prefs.getString("pin_hash", null)
         pinSet = pinHash != null
         pinArrows = prefs.getBoolean("pin_arrows", false)
+        pinGuard = PinGuard(
+            now = System::currentTimeMillis,
+            failures = prefs.getInt("pin_failures", 0),
+            blocks = prefs.getInt("pin_blocks", 0),
+            blockedUntil = prefs.getLong("pin_blocked_until", 0L),
+        )
         oneRowHome = prefs.getBoolean("one_row_home", true)
         peekNextRow = prefs.getBoolean("peek_next_row", true)
         chosenColumns = prefs.getInt("home_columns", DEFAULT_HOME_COLUMNS).takeIf { it in HOME_COLUMNS } ?: DEFAULT_HOME_COLUMNS
@@ -294,7 +303,9 @@ object AerialSettings {
     val locked: Boolean get() = pinSet && SystemClock.elapsedRealtime() > unlockedUntil
 
     fun unlock(pin: String): Boolean {
-        if (hash(pin) != pinHash) return false
+        if (pinGuard.blocked()) return false
+        if (hash(pin) != pinHash) { pinGuard.failed(); savePinGuard(); return false }
+        pinGuard.succeeded(); savePinGuard()
         unlockedUntil = SystemClock.elapsedRealtime() + UNLOCK_MS
         return true
     }
@@ -302,7 +313,26 @@ object AerialSettings {
     fun relock() { unlockedUntil = 0L }
 
     /** Whether [pin] is the PIN, without unlocking anything: for leaving Kids mode and its time limits. */
-    fun pinMatches(pin: String): Boolean = pinHash != null && hash(pin) == pinHash
+    fun pinMatches(pin: String): Boolean {
+        if (pinHash == null || pinGuard.blocked()) return false
+        if (hash(pin) != pinHash) { pinGuard.failed(); savePinGuard(); return false }
+        pinGuard.succeeded(); savePinGuard()
+        return true
+    }
+
+    /**
+     * Seconds until the PIN pad takes input again after repeated wrong entries (issue #2143);
+     * 0 while it takes input. The wait starts at 30 s, doubles per further run, at most 5 min.
+     */
+    fun pinWaitSeconds(): Int = ((pinGuard.waitMs() + 999) / 1000).toInt()
+
+    private fun savePinGuard() {
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putInt("pin_failures", pinGuard.failures)
+            putInt("pin_blocks", pinGuard.blocks)
+            putLong("pin_blocked_until", pinGuard.blockedUntil)
+        }
+    }
 
     /** Sets the PIN, digits or [arrows] (U, D, L, R), or turns it off with null. */
     fun choosePin(pin: String?, arrows: Boolean = false) {
@@ -312,7 +342,11 @@ object AerialSettings {
         // Locked from the start: a parent who sets the PIN and hands the remote over expects it
         // to hold at once, not after the next Home press (issue #718).
         unlockedUntil = 0L
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("pin_hash", pinHash); putBoolean("pin_arrows", pinArrows) }
+        pinGuard.succeeded()
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("pin_hash", pinHash); putBoolean("pin_arrows", pinArrows)
+            putInt("pin_failures", 0); putInt("pin_blocks", 0); putLong("pin_blocked_until", 0L)
+        }
     }
 
     private fun hash(pin: String): String =
