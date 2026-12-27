@@ -2,7 +2,18 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2026-12-27 巡检，在 main 上，没发版）
+## 现状（2026-12-27 2.37 发版）
+
+- **2.37（versionCode 201）+ Aerial Lite 1.57（59），2026-12-27 发布**（[v2.37](https://github.com/pengchujin/aerial-tv/releases/tag/v2.37)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard、guard 单测各 431 个、Lite 9 个全过，Lite lint 通过。
+- **安装和回归**（装的 APK 和 Release 的 MD5 一致）：
+  - 小米 MFTR0：`install-multiple -r` + 同名 31.dm（`speed-profile / install-dm`），selftest（INPUTS=1）从设置 0.3 s 回 Aerial。selftest 里 HDMI 2 那张截图显示的是 HDMI 1：Aerial 打开 HDMI 2 后 2.7 秒，系统（uid 1000）又启动了一次输入播放器，应该是 Apple TV 被唤醒后经 CEC 切过去的；单独再开两次 HDMI 2 都对。照片屏保进出正常，进入时仍有下一节说的那段黑底。
+  - TCL MT5879：`tcast-push.py` 推 guard 包，截图确认焦点在「同意」后才确定，compile speed；两个 walleve 服务、守护、AerialDream 都在；selftest 从浏览器 0.3 s 回 Aerial，7 个信号源截图都对；航拍屏保进出录到 28 帧，没有黑帧。
+  - 两台 crash 里都没有 Aerial。待机和重启没测。#2120 的投屏是用同一份代码的测试包测的，正式包没有重测。
+- 官网已部署：两个域名的 version.txt 是 v2.37，三个 APK 的 MD5 和 Release 一致，`/diag/aerial-710.apk` 还在。
+- #2120 #2154 #2153 #2130 #2139 #2098 #2132 #2121 贴了发布链接（`local/triage/release-2.37-posts.py`），issue 留着等确认。
+- 两台现在装的都是正式包 2.37（201）。**下次发版 versionCode ≥ 202，Lite ≥ 60。**
+
+## 现状（2026-12-27 巡检，已随 2.37 发布）
 
 - 全量巡检：归类在 `local/triage/2026-12-27-full.md`，回复 `replies-2026-12-27.py`（`posted-2026-12-27.txt`）。关 10 个：#1880 #2093 #2125（用户确认）、#2100（索尼的页面不导出）、#2141（实测报告，进 README）、#2146 #2152（别人改的包）、#2051 #2047 #2017（11 天没消息）。
 - **PR**：合了 #2149（儿童模式「不限时」的文字、第三列图标，#2139）。没合：#2151（输错密码后等待，功能）；#2094（TCL 用 TextureView：仍写死机型，左右移动的超期帧从 3 升到 18，闪黑没录到，**要不要由户主定**）。
@@ -18,7 +29,6 @@
 - **顺带看到，没改**：小米壁纸是航拍、屏保是照片时，进屏保先黑底约 0.5–0.9 秒（只有时钟），第一张照片才淡入：没有可接的静图，要现加载。这轮没动过这段代码。
 - **没在真机上验证的**：#2120 在 MFFU0 上和 iPhone 屏幕镜像、#2130、#2121、#2098、#2132、#2139 的画面、#2153 真冷启动、#2154 用遥控器关机。两台的待机和重启没测。TCL 上没测投屏。
 - **等回复**：#2155（TC8000 待机要按两次电源键，日志特征同 #1839）请报告人试 `neverFilterKeys`，有效的话由户主定要不要内置；#2142 酷开航拍壁纸变黑，等黑屏时的 SurfaceFlinger。
-- 两台现在装的是测试包 2.37-test（**200**，版本号没提交）。**下次发版 versionCode ≥ 201，Lite ≥ 59（Lite 改过）。**
 
 ## 现状（2026-12-25 2.36 发版）
 
