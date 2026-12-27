@@ -12,3 +12,8 @@
   之后 HOME 解析直接是 Aerial（`isDefault=true`），冷启动直接进 Aerial，主页键回 Aerial，原桌面不用停用。transaction 编号 3 只在这台固件上核对过，别的长虹先 `adb shell service list | grep -i ChSystemService` 确认有这个服务，再读回属性核实，不要只看返回值。还原：同一条命令把最后的 `app.orchard.tv` 换成原值 `com.changhong.system.launcher.v2`。
 - 守护（无障碍）和长虹自己的三个无障碍服务并存，都保留。
 - 没有 `tv_input` 列表，信号源没验证；待机唤醒、音量、亮度没测。
+
+## 别的长虹
+
+- **85D6_LA6Y（ZA107，T982，Android 11，固件 V1.00154，#2150，报告人的两份诊断）**：HOME 角色已经是 Aerial，HOME 却仍解析到 `com.changhong.system.launcher.v2`，`persist.sys.default_launcher` 也还指着它，和上面 ZH120 是同一个机制；这台也有 `ChSystemService`。报告人用别的工具改过以后 HOME 解析到 Aerial；具体改了哪一步没查到，主页键、待机、重启没有逐项确认。
+- **85D7S（ZH125，hisi670，Android 12，#2129，报告人自述）**：`persist.sys.default_launcher` 改成 `app.orchard.tv` 后重启仍保留，主页键正常；重启后 5555 端口会关。信号源、设置打不开，守护和各项授权都没给，等诊断。

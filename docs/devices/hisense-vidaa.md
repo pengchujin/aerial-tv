@@ -48,6 +48,7 @@ Vidda C1S 激光投影（VIDAA_TV，MT9669，Android 9，PR #545）：聚好看�
 - 桌面守护已绑定，但按 HOME 后收不到聚好看的 `TYPE_WINDOW_STATE_CHANGED`，没有任何 `AerialGuard` 日志。守护「拉回前台」本身是好的（用 `ConfigReceiver` 触发重绑时能把 Aerial 拉回来），问题在事件派发。
 - **解决办法**：海信用私有属性 `persist.vt.use_home_pkg` 指定主屏幕包。`adb shell setprop persist.vt.use_home_pkg app.orchard.tv` 之后，`resolve-activity` 返回 Aerial，按 HOME 直接进 Aerial，重启后属性仍在。不需要 root。
 - `tools/install.sh`（standard 版）只在这个属性存在时改它，原值存在电视的 `settings global aerial_vt_home_pkg` 里；`tools/restore.sh` 用它还原。
+- 应用内更新后属性可能被改回原桌面（E8Q，MT9655，Android 14，固件 07.02.70.202606212243，#2126，报告人实测）：2.32 在电视上更新到 2.35 后，`persist.vt.use_home_pkg` 变回 `com.keylab.speech.view.vidaa`，按主页键先闪一下原桌面。Aerial 不写这个属性，普通 App 也写不了，是固件改的。重新 `setprop persist.vt.use_home_pkg app.orchard.tv` 就好，或者更新后再运行一次安装命令。诊断里会打印这个属性。
 
 ## 开机自启（做不到）
 

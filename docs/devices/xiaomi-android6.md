@@ -65,7 +65,7 @@ Amlogic 平台、Android 6.0.x 的一批小米电视和盒子，问题基本相�
 
 固件在 `BOOT_COMPLETED` 后约 3 秒把 12 个内置包设为禁用（`enabled=2`，两次重启是同一批：`com.xiaomi.mitv.smartshare`、`com.xiaomi.miplay`、`com.xiaomi.mi_connect_service`、`com.duokan.airkan.tvbox`、`com.xiaomi.smarthome.tv`、`com.xiaomi.voicecontrol` 等），PatchWall 首页起来后才逐个启用（实测约 25 秒全部恢复）。Aerial 开机就接管，它们就一直禁用，投屏搜不到电视、米家离线、磁贴消失；等 4 分钟也不会自己好。`pm enable` 从 shell 调用会被拒绝，Aerial 也没有这个权限。
 
-和上一节是同一件事（`com.xiaomi.miplay` 就在这批里）。可以试 `bootStockMs` 45000；这台已有自己的 device profile，写的时候要带上原来的字段（自己的 profile 是整个替换内置的，不合并）。在这个固件上还没有验证。
+和上一节是同一件事（`com.xiaomi.miplay` 就在这批里）。可以试 `bootStockMs` 45000；这台已有自己的 device profile，写的时候要带上原来的字段（自己的 profile 是整个替换内置的，不合并）。报告人随后在这个固件上反复试过（2026-12-25）：`bootStockMs` 从 20 秒（20000）起能稳定留住这些应用，再短就不稳。
 
 ## 安卓 4.x 的小米（Lite）
 
