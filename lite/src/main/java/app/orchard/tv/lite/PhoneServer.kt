@@ -491,6 +491,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("usedMin", Kids.usage.usedMs / 60_000L)
             .put("limitMin", Kids.limitToday(now))
             .put("allowUntil", Kids.usage.allowUntil.takeIf { it > now } ?: 0L)
+            .put("allowToday", Kids.usage.allowUntil > now && Kids.usage.allowUntil == KidsTime.startOfNextDay(now))
             .put("lock", when (Kids.lock) { is KidsLock.Break -> "break"; KidsLock.DayUsed -> "day"; KidsLock.Late -> "late"; null -> "" })
             .put("startMinute", Kids.rules.startMinute)
             .put("endMinute", Kids.rules.endMinute)

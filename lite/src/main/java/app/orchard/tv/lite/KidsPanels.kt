@@ -31,6 +31,8 @@ fun kidsTimeLine(context: Context): String? {
     if (Kids.kind == KidsKind.Elders && !Kids.rules.any) return null
     val now = System.currentTimeMillis()
     val usage = Kids.usage
+    // "No limit today" ends at midnight: said so, not "until 0:00" (the full app's PR #2149, issue #2139).
+    if (usage.allowUntil > now && usage.allowUntil == KidsTime.startOfNextDay(now)) return context.getString(R.string.cc_kids_no_limit, durationText(context, usage.usedMs))
     if (usage.allowUntil > now) return context.getString(R.string.cc_kids_allowed_until, clockText(usage.allowUntil))
     val limit = Kids.limitToday(now)
     if (limit == 0) return context.getString(R.string.cc_kids_no_limit, durationText(context, usage.usedMs))
