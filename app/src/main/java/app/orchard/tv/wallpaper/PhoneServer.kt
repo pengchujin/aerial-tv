@@ -18,6 +18,7 @@ import app.orchard.tv.apps.SourceDevice
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.KidsTime
 import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
@@ -550,6 +551,8 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("usedMin", r.usage.usedMs / 60_000L)
             .put("limitMin", r.limitToday(now))
             .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)
+            // "No limit today" is stored as midnight tonight; the page says so instead of showing 0:00 (#2139).
+            .put("allowToday", r.usage.allowUntil > now && r.usage.allowUntil == KidsTime.endOfToday(now))
             .put("lock", when (r.lock) { is KidsLock.Break -> "break"; KidsLock.DayUsed -> "day"; KidsLock.Late -> "late"; null -> "" })
             .put("startMinute", r.rules.startMinute)
             .put("endMinute", r.rules.endMinute)

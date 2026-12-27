@@ -88,6 +88,14 @@ object KidsTime {
     fun clock(minute: Int) = "%d:%02d".format(minute / 60, minute % 60)
 
     /**
+     * The first millisecond of the next day in [zone]: the end of today, which "no limit today"
+     * stores in [KidsUsage.allowUntil]. Told apart from a parent's timed allowance so the UI can say
+     * "no limit today" rather than show a clock time of 0:00 (#2139).
+     */
+    fun endOfToday(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /**
      * Whether [today] ("2026-11-28") starts a new day after [stored], the day the usage counts for.
      * A day before it is the clock behind, not a new day: many TVs have no clock of their own and
      * start at a date from the past until the network sets the time, so a power cut used to wipe
@@ -354,8 +362,7 @@ object Restricted {
         val now = System.currentTimeMillis()
         rollDay(now)
         val until = if (minutes == null) {
-            Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            KidsTime.endOfToday(now)
         } else maxOf(now, usage.allowUntil) + minutes * 60_000L
         // A break being taken is over too; the watching starts counting toward the next one again.
         saveUsage(usage.copy(allowUntil = until, breakUntil = 0, continuousMs = 0))

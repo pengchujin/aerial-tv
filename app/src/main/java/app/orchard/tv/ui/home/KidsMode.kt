@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -284,13 +285,20 @@ private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
                 .padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
             candidates.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
                     row.forEach { app ->
                         val index = allowed.indexOf(app.key)
-                        Pressable(onClick = { Restricted.toggleAllowed(app.key) }, focusedScale = 1.08f) { state ->
+                        Pressable(
+                            onClick = { Restricted.toggleAllowed(app.key) },
+                            modifier = Modifier.weight(1f),
+                            focusedScale = 1.08f,
+                        ) { state ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box {
-                                    MiniTile(app, state.focused, Modifier.size(112.dp, 63.dp))
+                                    MiniTile(app, state.focused, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                                     if (index >= 0) {
                                         // The place it takes on the mode's Home.
                                         Box(
@@ -307,11 +315,13 @@ private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
                                 BasicText(
                                     app.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = Type.Caption.copy(color = if (state.focused || index >= 0) Palette.Label else Palette.SecondaryLabel),
-                                    modifier = Modifier.width(112.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                     }
+                    // Fill out a short last row so its tiles keep the same width as every other row (#2139).
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -396,7 +406,14 @@ fun kidsTimeLine(): String? {
     if (Restricted.kind == RestrictedKind.Elders && !Restricted.rules.any) return null
     val now = System.currentTimeMillis()
     val usage = Restricted.usage
-    if (usage.allowUntil > now) return stringResource(R.string.cc_kids_allowed_until, clockText(usage.allowUntil))
+    if (usage.allowUntil > now) {
+        // "No limit today" ends at midnight tonight; say so instead of showing the clock time 0:00 (#2139).
+        return if (usage.allowUntil == KidsTime.endOfToday(now)) {
+            stringResource(R.string.cc_kids_no_limit, durationText(usage.usedMs))
+        } else {
+            stringResource(R.string.cc_kids_allowed_until, clockText(usage.allowUntil))
+        }
+    }
     val limit = Restricted.limitToday(now)
     if (limit == 0) return stringResource(R.string.cc_kids_no_limit, durationText(usage.usedMs))
     return stringResource(R.string.cc_kids_left, durationText((limit * 60_000L - usage.usedMs).coerceAtLeast(0)))

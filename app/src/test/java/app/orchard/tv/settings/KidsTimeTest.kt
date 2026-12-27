@@ -16,6 +16,12 @@ class KidsTimeTest {
     private val saturday = at("2026-11-07T16:00")
 
     @Test
+    fun endOfTodayIsMidnightTonight() {
+        assertEquals(at("2026-11-03T00:00"), KidsTime.endOfToday(monday, zone))
+        assertEquals(8 * 60 * min, KidsTime.endOfToday(monday, zone) - monday)
+    }
+
+    @Test
     fun noRulesNeverLock() {
         assertNull(KidsTime.lock(RestrictedRules(), KidsUsage(usedMs = 600 * min), monday, zone))
         assertNull(KidsTime.untilLockMs(RestrictedRules(), KidsUsage(usedMs = 600 * min), monday, zone))
