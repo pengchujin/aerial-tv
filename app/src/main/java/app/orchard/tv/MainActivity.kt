@@ -103,6 +103,7 @@ import app.orchard.tv.system.EXTRA_FROM_HOME_KEY
 import app.orchard.tv.system.HomeReopen
 import app.orchard.tv.system.LatePress
 import app.orchard.tv.system.LaunchFallback
+import app.orchard.tv.system.recentsPackage
 import app.orchard.tv.system.returnsFromRecents
 import app.orchard.tv.system.settingsLaunchIntent
 import app.orchard.tv.update.SelfCompile
@@ -1056,7 +1057,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (locked) return
-        DiagLog.i("onNewIntent ${intent.action}")
+        // Who started it: a Home the recent apps start looks like the key's (issue #2098).
+        val from = if (Build.VERSION.SDK_INT >= 22) referrer?.host else null
+        DiagLog.i("onNewIntent ${intent.action} from $from${if (intent.hasCategory(Intent.CATEGORY_HOME)) " home" else ""}${if (intent.hasExtra(EXTRA_FROM_HOME_KEY)) " key" else ""}")
         if (intent.getBooleanExtra(EXTRA_WOKE, false)) openBootSource("brought back on wake")
         if (intent.getBooleanExtra(EXTRA_REOPEN_BOOT, false)) openBootSource("covered by the stock launcher", again = true)
         if (intent.action == ACTION_PREVIEW_SCREENSAVER) {
@@ -1091,7 +1094,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun broughtBackByRecents(intent: Intent): Boolean = Build.VERSION.SDK_INT >= 22 &&
         intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_FROM_HOME_KEY) &&
-        returnsFromRecents(referrer?.host, SystemClock.uptimeMillis(), awayFrom = pausedAt, screenOffAt = screenOffAt)
+        returnsFromRecents(referrer?.host, SystemClock.uptimeMillis(), awayFrom = pausedAt, screenOffAt = screenOffAt, recents = recentsPackage())
 
     private var pausedAt = Long.MIN_VALUE / 2
     private var screenOffAt = Long.MIN_VALUE / 2

@@ -10,9 +10,17 @@ const val EXTRA_FROM_HOME_KEY = "android.intent.extra.FROM_HOME_KEY"
 private const val AWAY_MS = 500L
 
 /**
- * Whether a start of Home by [caller] at [now] is SystemUI going back to it from the recent apps:
- * Aerial out of front since [awayFrom], the screen last off at [screenOffAt] (in uptime). See
- * MainActivity.broughtBackByRecents.
+ * Whether a start of Home by [caller] at [now] is the recent apps going back to it: Aerial out of
+ * front since [awayFrom], the screen last off at [screenOffAt] (in uptime). See
+ * MainActivity.broughtBackByRecents. The recent apps are SystemUI's, or another app's where the
+ * firmware names one ([recentsPackage]; a launcher's, from Android 9 on).
  */
-fun returnsFromRecents(caller: String?, now: Long, awayFrom: Long, screenOffAt: Long): Boolean =
-    caller == "com.android.systemui" && now - awayFrom >= AWAY_MS && screenOffAt < awayFrom
+fun returnsFromRecents(caller: String?, now: Long, awayFrom: Long, screenOffAt: Long, recents: String? = null): Boolean =
+    caller != null && (caller == "com.android.systemui" || caller == recents) && now - awayFrom >= AWAY_MS && screenOffAt < awayFrom
+
+/** The package whose recent apps screen this firmware shows, or null where it does not say (before Android 9). */
+fun recentsPackage(): String? = runCatching {
+    val res = android.content.res.Resources.getSystem()
+    val id = res.getIdentifier("config_recentsComponentName", "string", "android")
+    if (id == 0) null else res.getString(id).substringBefore('/').ifBlank { null }
+}.getOrNull()

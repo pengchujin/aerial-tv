@@ -21,4 +21,12 @@ class HomeReturnTest {
 
     @Test fun afterStandbyHomeStartsAfresh() =
         assertFalse(returnsFromRecents(systemUi, now = 10_000, awayFrom = 8_000, screenOffAt = 8_100))
+
+    @Test
+    fun anotherAppsRecentsCountOnlyWhereTheFirmwareNamesIt() {
+        val launcher = "com.android.launcher3"
+        assertTrue(returnsFromRecents(launcher, now = 10_000, awayFrom = 8_000, screenOffAt = 4_000, recents = launcher))
+        assertFalse(returnsFromRecents(launcher, now = 10_000, awayFrom = 8_000, screenOffAt = 4_000, recents = null))
+        assertFalse(returnsFromRecents(null, now = 10_000, awayFrom = 8_000, screenOffAt = 4_000, recents = null))
+    }
 }
