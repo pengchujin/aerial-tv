@@ -101,7 +101,7 @@ class HomeGuardService : AccessibilityService() {
             lastWindowAt = SystemClock.uptimeMillis()
         }
 
-    /** When [lastWindow] was last seen (uptime): one from before Home left says nothing of what is over it now. */
+    /** When [lastWindow] came up (uptime): one from before Home left says nothing of what is over it now. */
     @Volatile private var lastWindowAt = Long.MIN_VALUE / 2
 
     private val handler = Handler(Looper.getMainLooper())
@@ -2338,8 +2338,11 @@ class HomeGuardService : AccessibilityService() {
         // TCL's voice assistant (com.tcl.walleve) does at boot on TCL 75S365C, and taking it for
         // an app the viewer chose kept the guard from taking over (PR #45).
         val before = lastWindow?.first
+        // When the window came up, which can be over a second before the guard hears of it.
+        val cameUpAt = SystemClock.uptimeMillis().let { now -> event.eventTime.takeIf { it in 1..now } ?: now }
         if (isActivity(pkg, cls)) {
             lastWindow = pkg to cls
+            lastWindowAt = cameUpAt
             if (!CecHome.active(this, pkg)) {
                 lastCecHomeUp = Long.MIN_VALUE / 2
                 handler.removeCallbacks(cecHomeHold)
@@ -2398,7 +2401,11 @@ class HomeGuardService : AccessibilityService() {
         }
         // Kids and Elders mode: an app not chosen for it (or any, once locked) goes straight back
         // to Home. The stock launcher's home activity and input switches are left to the rest below.
-        if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg, cls)) {
+        // Not for a window from before Home was last in front: on MiTV-MFTR0 the one of an app already
+        // sent back came 1.1 s late and ended the AirPlay video started since (issue #2120).
+        if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true &&
+            !KidsWatch.homeSince(cameUpAt) && KidsWatch.keepsAway(this, pkg, cls)
+        ) {
             Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
             KidsWatch.noteKeptAway(this, pkg)
             goHome()

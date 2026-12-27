@@ -59,6 +59,9 @@ object KidsWatch {
     /** When Aerial's Home last went out of the front (uptime). */
     private var homeLeftAt = Long.MIN_VALUE / 2
 
+    /** When Aerial's Home last came to the front (uptime). */
+    private var homeBackAt = Long.MIN_VALUE / 2
+
     /**
      * Locked and just out of Home, how long to find out what came up before going back: a casting
      * page stays (CastPages). Its window event came about 1.5 s after Home paused on MiTV-MFFU0
@@ -72,10 +75,17 @@ object KidsWatch {
     var homeInFront = false
         set(value) {
             if (field && !value) homeLeftAt = SystemClock.uptimeMillis()
+            if (!field && value) homeBackAt = SystemClock.uptimeMillis()
             field = value
             // Out to an app or back: look now rather than up to a tick later.
             if (app != null) handler.post { tick() }
         }
+
+    /**
+     * Whether Aerial's Home came to the front after [uptime] and has been left again. Not told by
+     * when it left: Home's pause can reach it later than the next app's window comes up.
+     */
+    fun homeSince(uptime: Long): Boolean = !homeInFront && homeBackAt > uptime
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
