@@ -96,6 +96,13 @@ class HomeGuardService : AccessibilityService() {
 
     /** The last window that came to the front, as package to class; null until one does. */
     @Volatile private var lastWindow: Pair<String, String>? = null
+        set(value) {
+            field = value
+            lastWindowAt = SystemClock.uptimeMillis()
+        }
+
+    /** When [lastWindow] was last seen (uptime): one from before Home left says nothing of what is over it now. */
+    @Volatile private var lastWindowAt = Long.MIN_VALUE / 2
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -3387,8 +3394,12 @@ class HomeGuardService : AccessibilityService() {
 
         val isRunning: Boolean get() = instance != null
 
-        /** The activity last seen in front (package, class); null while unknown or the guard is not running. */
-        val frontWindow: Pair<String, String>? get() = instance?.lastWindow
+        /**
+         * The activity last seen in front (package, class), when it came up at or after [uptime]; null
+         * when none has since, or the guard is not running.
+         */
+        fun frontWindowSince(uptime: Long): Pair<String, String>? =
+            instance?.let { s -> s.lastWindow?.takeIf { s.lastWindowAt >= uptime } }
 
         /** Brings Aerial's Home to the front as Home does; false while the guard is not running. */
         fun bringAerialBack(): Boolean {
