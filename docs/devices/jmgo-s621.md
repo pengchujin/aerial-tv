@@ -44,6 +44,7 @@ USB 口是 OTG，开机时按 `/vendor/etc/adb_enable_on.ini`（adb 配置）决
 - 信号源是 MediaTek 的 `com.mediatek.tvinput/.hdmi.HDMIInputService/HW5..`，HDMI 2 接 Apple TV 时 CEC 子输入是 `HDMI200004`。框架的 passthrough VIEW 没有 Activity 接，磁贴报「不支持」。
 - 固件自己的入口：`com.jmgo.tv/.MainActivity` 带 `inputSrc=HDMI2`，再由不导出的 `TvActivity` 绑定 CEC 子输入出图；`TvActivity` 已经在跑时，广播 `com.jmgo.select.source`（`com.jmgo.select.sourcename=HDMI2`）也能切。
 - 2026-11-12 main：MediaTek 的 HDMI 口在 passthrough 打不开时走 `com.jmgo.tv/.MainActivity` + `inputSrc`（端口号取固件标签里的数字，没有就按 HW5 = HDMI 1）；这个 Activity 也是 HOME 候选，从磁贴 / 控制中心打开时记为「有意打开原桌面」，守护不拉回。没在 H931 上验证。
+- 看 HDMI 时被拉回 Aerial（#2130，N1 Ultra / H931，2.36，报告人日志）：`com.jmgo.hippo` 每 60–78 秒强停一次 Aerial，守护重新起来时前台是 `com.jmgo.tv/.TvActivity`，而 `com.jmgo.tv` 声明了 HOME，被当成原桌面拉回。现在 `.TvActivity` 和 S60 的 `.AmlogicTvActivity` 一样算信号源播放页；装有 `com.jmgo.launcher`、HOME 又没解析到 `com.jmgo.tv` 时，`com.jmgo.tv` 整个不算原桌面（用遥控器切信号源会先经过它的 `MainActivity`）。没在 H931 上验证。
 
 ## Aerial 自己发 hippo 广播（main，2026-12-04，未发版）
 
