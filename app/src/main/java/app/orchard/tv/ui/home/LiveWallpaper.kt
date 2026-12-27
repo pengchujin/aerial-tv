@@ -1275,6 +1275,7 @@ internal class FrameReader(private val context: android.content.Context) {
  * (AerialStream.keyFrame, FilmKeyFrame), with its own moment; null on failure, said in the log.
  */
 internal suspend fun keyFrameDecodedInApp(context: android.content.Context, id: String, atMs: Long, w: Int, h: Int, quiet: Boolean = false, soon: Boolean = false): app.orchard.tv.wallpaper.FilmKeyFrame.Frame? {
+    if (app.orchard.tv.wallpaper.FilmKeyFrame.paused) return null
     val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {

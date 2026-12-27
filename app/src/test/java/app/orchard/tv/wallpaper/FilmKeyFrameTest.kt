@@ -29,4 +29,22 @@ class FilmKeyFrameTest {
 
     @Test fun unreadableListTriesTheKnownNames() =
         assertEquals(listOf("c2.android.avc.decoder", "OMX.google.h264.decoder"), FilmKeyFrame.softwareDecoders(avc, null))
+
+    /** MiTV-MTEQ0 (issue #2132): 206 tries in 27 minutes, each reading the film first. */
+    @Test fun threeMissesRunningPauseTheReading() {
+        var now = 1_000L
+        val pause = FilmKeyFrame.DecoderPause { now }
+        pause.missed(); pause.missed()
+        assertEquals(false, pause.active)
+        pause.missed()
+        assertEquals(true, pause.active)
+        now += 10 * 60_000L
+        assertEquals(false, pause.active)
+    }
+
+    @Test fun aDecoderFoundStartsTheCountAgain() {
+        val pause = FilmKeyFrame.DecoderPause { 1_000L }
+        pause.missed(); pause.missed(); pause.found(); pause.missed(); pause.missed()
+        assertEquals(false, pause.active)
+    }
 }

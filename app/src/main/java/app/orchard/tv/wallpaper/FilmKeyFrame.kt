@@ -248,6 +248,30 @@ internal object FilmKeyFrame {
         return known.filter { it in listed } + others
     }
 
+    /**
+     * No software decoder could be had this many times running: the file is left alone for a while.
+     * On MiTV-MTEQ0 (MStar, Android 10) each try read some 400 ms of film first and then found none,
+     * 206 times in 27 minutes under the screensaver (issue #2132, the reporter's log).
+     */
+    internal class DecoderPause(private val now: () -> Long) {
+        private var misses = 0
+        private var until = 0L
+
+        @Synchronized fun missed() { if (++misses >= MISSES) { until = now() + PAUSE_MS; misses = 0 } }
+        @Synchronized fun found() { misses = 0; until = 0L }
+        val active: Boolean @Synchronized get() = now() < until
+
+        private companion object {
+            const val MISSES = 3
+            const val PAUSE_MS = 10 * 60_000L
+        }
+    }
+
+    private val pause = DecoderPause { SystemClock.elapsedRealtime() }
+
+    /** Whether there is no point in reading a frame now: no decoder lately (DecoderPause). */
+    val paused: Boolean get() = pause.active
+
     /** [sample] decoded by a software decoder, at [w]×[h], with that decoder's name and the time each step took. */
     private fun decodeSample(sample: Sample, w: Int, h: Int): Decoded {
         val started = SystemClock.elapsedRealtime()
@@ -261,7 +285,11 @@ internal object FilmKeyFrame {
             codec = runCatching { MediaCodec.createByCodecName(n) }.getOrNull()
             if (codec != null) { name = n; break }
         }
-        codec ?: error("no software decoder for $mime")
+        if (codec == null) {
+            pause.missed()
+            error("no software decoder for $mime${if (pause.active) "; not tried again for a while" else ""}")
+        }
+        pause.found()
         try {
             val format = MediaFormat.createVideoFormat(mime, sample.format.width, sample.format.height)
             sample.format.initializationData.forEachIndexed { i, csd -> format.setByteBuffer("csd-$i", java.nio.ByteBuffer.wrap(csd)) }
