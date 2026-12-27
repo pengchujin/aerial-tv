@@ -278,6 +278,8 @@ class HomeActivity : Activity(), HomeView.Host {
      */
     private val clockSet = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            Weather.clockSet()
+            showWeather()
             home.refreshClock()
             saver?.refreshTime()
             panels.forEach { (it as? ControlCenter)?.refreshTime() }

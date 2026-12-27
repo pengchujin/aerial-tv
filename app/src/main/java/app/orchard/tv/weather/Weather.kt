@@ -58,6 +58,8 @@ object Weather {
     private const val STALE_MS = 3 * 60 * 60 * 1000L
     /** A reading older than this is not shown at all. */
     private const val SHOWN_MS = 12 * 60 * 60 * 1000L
+    /** The clock moving less than this leaves a reading's time alone; see [clockSet]. */
+    private const val CLOCK_SLACK_MS = 60_000L
     /** Stands for "no high or low" in the prefs. */
     private const val NONE = Int.MIN_VALUE
 
@@ -73,7 +75,6 @@ object Weather {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
-    private var lastAttempt = 0L
     private var lastAttemptElapsed = Long.MIN_VALUE / 2
     private var job: Job? = null
 
@@ -95,6 +96,27 @@ object Weather {
             )
         }
     }
+
+    /** When [now] was read, in time since boot; null for one from an earlier process. */
+    private var readElapsed: Long? = null
+
+    /**
+     * The TV's clock was set: the reading keeps its true age. A TV without a battery clock boots at
+     * the time it was switched off, and the weather was read before the network gave it the right
+     * one: it then counted as 17 hours old and stayed off the screen until the next reading, an hour
+     * after the boot (MiTV-MFTP0, Android 9, issue #2153).
+     */
+    fun clockSet() {
+        val w = now ?: return
+        val at = readAtAfterClockSet(w.readAt, readElapsed ?: return, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()) ?: return
+        Log.i(TAG, "clock set; the reading is ${(System.currentTimeMillis() - at) / 60_000} min old")
+        now = w.copy(readAt = at)
+        prefs.edit { putLong("fetched_at", at) }
+    }
+
+    /** The wall-clock time of a reading made at [readElapsed] since boot, or null when [readAt] is right already. */
+    internal fun readAtAfterClockSet(readAt: Long, readElapsed: Long, wall: Long, elapsed: Long): Long? =
+        (wall - (elapsed - readElapsed)).takeIf { kotlin.math.abs(it - readAt) > CLOCK_SLACK_MS }
 
     /**
      * The reading to show at [atMs], or null once it is over [SHOWN_MS] old. Up to that it stays,
@@ -160,13 +182,14 @@ object Weather {
     fun diagnostics(): String {
         if (!started) return "not started in this process"
         fun ago(at: Long) = if (at == 0L) "never" else "${(System.currentTimeMillis() - at) / 60_000} min ago"
+        // By time since boot: the clock may have been set since (issue #2153).
+        val attempt = if (lastAttemptElapsed < 0L) "never" else "${(android.os.SystemClock.elapsedRealtime() - lastAttemptElapsed) / 60_000} min ago"
         return "shown=${shown(System.currentTimeMillis()) != null} chosen=$chosen located=${!prefs.getFloat("lat", Float.NaN).isNaN()}; " +
-            "read ${ago(prefs.getLong("fetched_at", 0))}; attempt ${ago(lastAttempt)}, result=$lastResult, " +
+            "read ${ago(prefs.getLong("fetched_at", 0))}; attempt $attempt, result=$lastResult, " +
             "inFlight=${job?.isActive == true}"
     }
 
     private fun refresh() {
-        lastAttempt = System.currentTimeMillis()
         lastAttemptElapsed = android.os.SystemClock.elapsedRealtime()
         lastResult = "pending"
         job?.cancel()
@@ -183,6 +206,7 @@ object Weather {
                 Log.i(TAG, "weather read")
                 val at = System.currentTimeMillis()
                 now = reading.copy(readAt = at)
+                readElapsed = android.os.SystemClock.elapsedRealtime()
                 prefs.edit {
                     putLong("fetched_at", at)
                     putInt("celsius", reading.celsius)

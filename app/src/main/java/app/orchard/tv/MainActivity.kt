@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
     /** Midnight, or the clock set at boot: a new daily photo, and the next of the rotating ones. */
     private val dayReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            Weather.clockSet()
             Wallpapers.refreshDailyIfStale()
             Wallpapers.rotateIfDue()
         }

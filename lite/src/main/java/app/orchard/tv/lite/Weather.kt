@@ -23,6 +23,8 @@ object Weather {
     /** Past this a reading shows its age; past [SHOWN_MS] it is not shown (the full app's #1576). */
     private const val STALE_MS = 3 * 60 * 60 * 1000L
     private const val SHOWN_MS = 12 * 60 * 60 * 1000L
+    /** The clock moving less than this leaves a reading's time alone; see [clockSet]. */
+    private const val CLOCK_SLACK_MS = 60_000L
     private const val NONE = Int.MIN_VALUE
 
     enum class Kind { Clear, PartlyCloudy, Cloudy, Fog, Rain, Snow, Thunder }
@@ -59,6 +61,23 @@ object Weather {
         }
     }
 
+    /** When [now] was read, in time since boot; negative for one from an earlier process. */
+    @Volatile private var readElapsed = -1L
+
+    /**
+     * The TV's clock was set: the reading keeps its true age. Read right after a boot, before the
+     * network corrected the clock, it counted as hours old and went off the screen for up to an
+     * hour (the full app's issue #2153).
+     */
+    fun clockSet() {
+        val w = now ?: return
+        if (readElapsed < 0L) return
+        val at = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - readElapsed)
+        if (kotlin.math.abs(at - w.readAt) <= CLOCK_SLACK_MS) return
+        now = Now(w.celsius, w.kind, w.day, w.high, w.low, at)
+        prefs.edit().putLong("fetched_at", at).apply()
+    }
+
     /** Fetches on [run] (a background executor) when due; [done] on the main thread when it changed. */
     fun refreshIfStale(run: (Runnable) -> Unit, force: Boolean = false, networkUp: Boolean = false, done: () -> Unit) {
         if (!::prefs.isInitialized) return
@@ -78,6 +97,7 @@ object Weather {
             if (reading != null) {
                 val at = System.currentTimeMillis()
                 now = Now(reading.celsius, reading.kind, reading.day, reading.high, reading.low, at)
+                readElapsed = android.os.SystemClock.elapsedRealtime()
                 place = prefs.getString("place", null)
                 prefs.edit()
                     .putLong("fetched_at", at)
