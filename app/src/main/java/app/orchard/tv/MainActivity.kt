@@ -481,7 +481,12 @@ class MainActivity : ComponentActivity() {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 screenOffAt = SystemClock.uptimeMillis()
                 BootOpen.noteScreenOff(context)
-                if (realStarted) vm.screenOff = true
+                if (realStarted) {
+                    vm.screenOff = true
+                    // Switched off in an app: the next evening starts at the top row, not on that
+                    // app's tile, which may be far down the grid (issue #2154).
+                    if (openedAppSinceHome) vm.homeResetPending = true
+                }
                 return
             }
             if (realStarted) vm.screenOff = false

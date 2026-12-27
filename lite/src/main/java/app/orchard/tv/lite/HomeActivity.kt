@@ -232,7 +232,11 @@ class HomeActivity : Activity(), HomeView.Host {
     private var pausedAt = Long.MIN_VALUE / 2
     private var screenOffAt = Long.MIN_VALUE / 2
     private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { screenOffAt = SystemClock.uptimeMillis() }
+        override fun onReceive(context: Context, intent: Intent) {
+            screenOffAt = SystemClock.uptimeMillis()
+            // Switched off in an app: the next evening starts at the first tile (the full app's issue #2154).
+            if (!resumed) home.reset()
+        }
     }
 
     /** Keys whose press came here and which have not been lifted yet. */
