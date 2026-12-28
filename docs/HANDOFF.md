@@ -2,6 +2,24 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-28 巡检，**未发布**）
+
+- 全量巡检：归类在 `local/triage/2026-12-28-full.md`，回复 `replies-2026-12-28.py`（12 条 issue、1 条 PR，`posted-2026-12-28.txt`）。关 4 个：#2098（用户确认 2.37 修好）、#2161（和 #2137 同一台）、#1822（极米 H3 固件限制）、#1997（13 天没回）。没有新 PR。
+- **自己的改动**（都已推到 main，Lite 同步）：
+  - #2157 小米 ANTL0「桌面」磁贴黑屏（14c5e693）：PatchWall 的启动入口挂在内置的当贝音乐欢迎页上时，改开它的桌面页（`StandIn.homeBehind`）。
+  - #2159 微鲸「网络」按钮打开的是设置首页（b9b2856f）：带上 `Data=page=network`。
+- **PR #872**（海信 70V1F-S）：10 月底答应合、后来漏了。不需要 root 的结论压缩后写进 `docs/devices/hisense-vidaa.md`（f03c2d8f，带作者署名）；root 那部分（利用 `autorun`、改 `/system`）**等户主定要不要收**，PR 留着。
+- 文档：README 机型表加 OPPO S1（装 guard 版，#664）；K9 笔记开头写明只适用于 K9（#2160）；创维 SWTV-25CN-P、7AA49_P3DGT 笔记。
+- **验证**：三个 release 包编译通过，签名 e089…，standard、guard 单测各 432 个、Lite 9 个全过，Lite lint 通过。
+  - 安卓 5 模拟器（aerial21）：装了两个仿真包（入口写法和 #2157 相同的 PatchWall、只打印收到参数的微鲸设置），官方 2.37 和新包前后对比，两处都从错的页面变成对的；Lite 新包两处也对。测完卸载了仿真包。
+  - 小米 MFTR0（新包，`speed-profile / install-dm`）：selftest 从设置 0.3 s 回 Aerial，信号源打开 7 个；「桌面」磁贴照旧打开 PatchWall，按主页键回来；网络按钮打开 Wi-Fi 页；照片屏保进出正常，进入时仍有约 0.3 秒黑底（之前就有）。
+  - TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后才确定，`speed-profile`）：两个 walleve 服务、守护、AerialDream 都在；selftest 从浏览器 0.3 s 回 Aerial，7 个信号源截图都对；网络按钮打开无线网络面板；航拍屏保进出没有黑帧。
+  - 两台 crash 里都没有 Aerial。待机和重启没测。
+- **没在真机上验证的**：#2157（没有 ANTL0）、#2159（没有微鲸）。
+- **顺带看到，没改**：MFTR0 上小米的 Wi-Fi 页打开时把 `global enable_wifi_autojoin` 写成 0，按返回退出时写回 1；按主页键离开时设置进程直接退出，来不及写回，就一直是 0。临时去掉守护再试，Aerial 仍从别的途径回到前台，所以没分清原厂桌面下是不是也这样，也没确认 0 会不会影响重启后自动连网。没有人报过。测试完已用返回键退出一次，恢复成 1。
+- **等回复**：#2160 OPPO S1 装完开不了机（先救机，要 Agent 执行过的命令）；#2132 MTEQ0 系统服务重启、PatchWall 任务记录不一致（原因不明，请报告人关守护对照）；#2158 创维 25CN 唤醒闪 3–5 秒（要唤醒日志和 exit-info）；#2137 酷开开机停在原桌面（要 2.37 的开机日志）。
+- 两台电视现在装的是**这轮的测试包**，版本号仍显示 2.37（201），和正式包不同。**下次发版 versionCode ≥ 202，Lite ≥ 60。**
+
 ## 现状（2026-12-27 2.37 发版）
 
 - **2.37（versionCode 201）+ Aerial Lite 1.57（59），2026-12-27 发布**（[v2.37](https://github.com/pengchujin/aerial-tv/releases/tag/v2.37)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard、guard 单测各 431 个、Lite 9 个全过，Lite lint 通过。
