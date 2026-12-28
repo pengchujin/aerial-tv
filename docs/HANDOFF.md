@@ -19,7 +19,7 @@
 - **自己的改动**（都已推到 main，Lite 同步）：
   - #2157 小米 ANTL0「桌面」磁贴黑屏（14c5e693）：PatchWall 的启动入口挂在内置的当贝音乐欢迎页上时，改开它的桌面页（`StandIn.homeBehind`）。
   - #2159 微鲸「网络」按钮打开的是设置首页（b9b2856f）：带上 `Data=page=network`。
-- **PR #872**（海信 70V1F-S）：10 月底答应合、后来漏了。不需要 root 的结论压缩后写进 `docs/devices/hisense-vidaa.md`（f03c2d8f，带作者署名）；root 那部分（利用 `autorun`、改 `/system`）**等户主定要不要收**，PR 留着。
+- **PR #872**（海信 70V1F-S）：10 月底答应合、后来漏了。不需要 root 的结论压缩后写进 `docs/devices/hisense-vidaa.md`（f03c2d8f，带作者署名）；root 那部分（利用 `autorun`、改 `/system`）**户主 2026-12-28 决定不收**，PR 已回复并关闭。
 - 文档：README 机型表加 OPPO S1（装 guard 版，#664）；K9 笔记开头写明只适用于 K9（#2160）；创维 SWTV-25CN-P、7AA49_P3DGT 笔记。
 - **验证**：三个 release 包编译通过，签名 e089…，standard、guard 单测各 432 个、Lite 9 个全过，Lite lint 通过。
   - 安卓 5 模拟器（aerial21）：装了两个仿真包（入口写法和 #2157 相同的 PatchWall、只打印收到参数的微鲸设置），官方 2.37 和新包前后对比，两处都从错的页面变成对的；Lite 新包两处也对。测完卸载了仿真包。
