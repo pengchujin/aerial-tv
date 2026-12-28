@@ -87,6 +87,7 @@ import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.FrameStats
 import app.orchard.tv.system.DroidlogicTvControl
 import app.orchard.tv.system.HisiliconTpvSources
+import app.orchard.tv.system.MstarSources
 import app.orchard.tv.wallpaper.AerialFormats
 import app.orchard.tv.wallpaper.ScreensaverMode
 import app.orchard.tv.system.SystemScreensaver
@@ -1436,6 +1437,7 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         FilmAfterInput.noteOpened(this, intent)
         if (HisiliconTpvSources.open(this, intent)) return
+        if (MstarSources.open(this, intent)) return
         if (intent.hasExtra("inputSrc")) allowInputThroughHome(intent)
         // Older Konka: the input first, then its page, which only shows what is on (issue #710).
         if (KonkaSources.needsSwitch(intent)) {

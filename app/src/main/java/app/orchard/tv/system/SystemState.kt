@@ -658,6 +658,7 @@ object SystemProbe {
 
     fun startSettingsIntent(context: Context, intent: Intent) {
         if (HisiliconTpvSources.open(context, intent)) return
+        if (MstarSources.open(context, intent)) return
         if (DroidlogicTvControl.openHaier(context, intent)) return
         if (HisenseSources.open(context, intent)) return
         if (intent.component == ChanghongSettings.component) {
@@ -1166,6 +1167,7 @@ object SystemProbe {
     fun sources(context: Context): List<TvSource> = frameworkSources(context)
         .let { listed -> (listed + xiaomiSources(context, listed)).sortedWith(compareBy({ it.kind.ordinal }, { it.label })) }
         .ifEmpty { XgimiMstarSources.load(context) }
+        .ifEmpty { MstarSources.load(context) }
         .ifEmpty { HisenseSources.load(context) }
         .ifEmpty { VidaaSiloSources.load(context) }
         .ifEmpty { KonkaSources.load(context) }
