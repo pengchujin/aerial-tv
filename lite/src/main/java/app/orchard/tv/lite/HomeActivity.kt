@@ -475,6 +475,7 @@ class HomeActivity : Activity(), HomeView.Host {
         if (Kids.active && (app.key !in Kids.allowed || Kids.lock != null)) return
         // The TV's settings sit behind the parental PIN, as in the full app.
         if (LiteSettings.locked && isSettingsApp(app.component.packageName)) { whenUnlocked { launch(app) }; return }
+        if (openHomeBehind(app)) return
         try {
             startActivity(app.launchIntent())
         } catch (t: Throwable) {
@@ -492,20 +493,45 @@ class HomeActivity : Activity(), HomeView.Host {
      */
     private fun openStandIn(app: AppEntry): Boolean {
         val pkg = app.component.packageName
-        val blocked = app.component.className
-        val open = runCatching {
-            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).setPackage(pkg), 0)
-        }.getOrNull().orEmpty().mapNotNull { r ->
-            val a = r.activityInfo ?: return@mapNotNull null
-            val allowed = a.exported && (a.permission == null ||
-                checkPermission(a.permission, android.os.Process.myPid(), android.os.Process.myUid()) == PackageManager.PERMISSION_GRANTED)
-            if (allowed) a.name else null
-        }
-        val name = open.filter { it != blocked && blocked.startsWith(it) }.maxByOrNull { it.length } ?: return false
-        return runCatching {
-            startActivity(Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
+        val name = standIn(app.component.className, openPages(pkg, Intent(Intent.ACTION_MAIN))) ?: return false
+        return openPage(pkg, name)
     }
+
+    /**
+     * PatchWall's own home where its launcher entry is a screen of something bundled in the
+     * package: on MiTV-ANTL0 (Android 5.1.1) Dangbei Music's welcome page, which stays black
+     * (issue #2157, the full app's StandIn.homeBehind).
+     */
+    private fun openHomeBehind(app: AppEntry): Boolean {
+        val pkg = app.component.packageName
+        val entry = app.component.className
+        if (pkg != PATCHWALL || entry.startsWith("$pkg.")) return false
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val homes = runCatching { packageManager.queryIntentActivities(Intent(home).setPackage(pkg), 0) }
+            .getOrNull().orEmpty().mapNotNull { it.activityInfo?.name }
+        if (homes.isEmpty() || entry in homes) return false
+        val name = openPages(pkg, home).firstOrNull()
+            ?: openPages(pkg, Intent(Intent.ACTION_MAIN)).let { open -> homes.firstNotNullOfOrNull { standIn(it, open) } }
+            ?: return false
+        return openPage(pkg, name)
+    }
+
+    /** The activities of [pkg] answering [intent] that Aerial may start. */
+    private fun openPages(pkg: String, intent: Intent): List<String> = runCatching {
+        packageManager.queryIntentActivities(Intent(intent).setPackage(pkg), 0)
+    }.getOrNull().orEmpty().mapNotNull { r ->
+        val a = r.activityInfo ?: return@mapNotNull null
+        val allowed = a.exported && (a.permission == null ||
+            checkPermission(a.permission, android.os.Process.myPid(), android.os.Process.myUid()) == PackageManager.PERMISSION_GRANTED)
+        if (allowed) a.name else null
+    }
+
+    private fun standIn(blocked: String, open: List<String>): String? =
+        open.filter { it != blocked && blocked.startsWith(it) }.maxByOrNull { it.length }
+
+    private fun openPage(pkg: String, name: String): Boolean = runCatching {
+        startActivity(Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 
     private fun isSettingsApp(pkg: String) = pkg in SETTINGS_APPS ||
         runCatching { packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName == pkg }.getOrDefault(false)
@@ -981,6 +1007,7 @@ class HomeActivity : Activity(), HomeView.Host {
 
     companion object {
         private const val TAG = "AerialLite"
+        private const val PATCHWALL = "com.mitv.tvhome"
         private const val SCREENSAVER_HOLD_MS = 4 * 60 * 60 * 1000L
         private const val DAILY_RETRY_MS = 30 * 60 * 1000L
         private const val WEATHER_TICK_MS = 3 * 60 * 1000L

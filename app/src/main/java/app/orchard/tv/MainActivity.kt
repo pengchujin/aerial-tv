@@ -1316,6 +1316,11 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) remove("android:activity.packageName")
             }
         }
+        // The guard not running: PatchWall's own home all the same (StandIn.homeBehind).
+        if (openHomeBehind(app)) {
+            HomeGuardService.allowStockLauncher(this)
+            return
+        }
         // Xiaomi's settings tile can close at once like Control Center's button (issue #834).
         LaunchFallback.arm(if (app.packageName == "com.xiaomi.mitv.settings") SystemProbe.settingsFallbacks(this) else emptyList())
         // Older Konka: an input tile switches like Control Center's list, the input first and then
@@ -1368,6 +1373,7 @@ class MainActivity : ComponentActivity() {
     }.getOrDefault(false)
 
     private fun startStockLauncher(app: AppEntry): Boolean {
+        if (openHomeBehind(app)) return true
         val intent = app.launchIntent()
         return try {
             startActivity(intent)
@@ -1381,6 +1387,16 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             startStockDirectly(app)
         }
+    }
+
+    /** PatchWall's home where its entry is another app's screen (StandIn.homeBehind, issue #2157). */
+    private fun openHomeBehind(app: AppEntry): Boolean {
+        if (app.source != null || app.shortcut != null) return false
+        val home = StandIn.homeBehind(this, app.component) ?: return false
+        DiagLog.i("${app.component.className} is not ${app.packageName}'s own page; opening ${home.className}")
+        return runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).setComponent(home).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
     }
 
     /**
