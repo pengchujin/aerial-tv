@@ -23,6 +23,7 @@
 | VIDAA_TV | Android 9，MTK9652（`m7642`），1080p，armeabi-v7a | 1.83 我的视频壁纸：打开控制中心或在里面按上下键后背景变黑，几秒后恢复；PixelCopy 太慢被停用（`copy=false copy_slow=true`），每次暂停都用 MediaMetadataRetriever 读帧，视频随后恢复时 `DECODING_FAILED`。下个版本起控制中心里不读帧、在 App 里软件解码关键帧、出错重试同一部（见下面「我的视频壁纸黑屏」） | #1251 |
 | VIDAA_TV | Android 9，Amlogic T963（`t5fl`），1080p | 1.72 起应用内升级不弹安装界面：安装会话提交后没有回复也没有确认页（1.71 及以前用 `ACTION_VIEW` 正常）；下个版本起会话 8 秒没回复就退回系统安装器（见 ARCHITECTURE「升级」），已在 1.72–1.74 的要手动升一次 | #1004 |
 | VIDAA_TV | Android 11，Amlogic T963D4（`t5m`），1080p | 航拍 / 我的视频壁纸 +「完整」效果首页 100% 卡住（按键有声音、画面不动，按主页键后黑屏），「流畅」不卡；同 ASTR0 #1485。2.18 之后 Amlogic 上只在 App 内取帧（见 ARCHITECTURE），没有真机验证 | #1759 |
+| VIDAA_TV（70V1F-S，`NOVA72691`） | Android 9，Novatek NT72691（n62020），armeabi-v7a，固件 `04.02.60.03` | 装得上；`set-home-activity` 无效，按主页键进聚好看；禁用聚好看的桌面组件会卡在开机动画（见下面「海信 70V1F-S」）。官方版 Aerial 的用量统计接管没有在这台上测过 | PR #872 |
 
 Vidda C1S 激光投影（VIDAA_TV，MT9669，Android 9，PR #545）：聚好看（`com.jamdeo.tv.vod`）不向第三方无障碍服务发窗口事件，别的 App 的事件照常；`set-home-activity` 写了 preferred 也不生效；用量统计里有聚好看的 `MOVE_TO_FOREGROUND`。1.49 起原桌面里有聚好看就每秒查一次用量统计（要 `GET_USAGE_STATS`，安装命令会给），报告人实测从 B 站按主页键 1–2 秒回到 Aerial。
 
@@ -346,3 +347,16 @@ HDMI 2 ARC 连接小米电视音响 2.1 时，实体遥控器按一次音量减�
 - 4K：`ro.vt.4KUI_ability=2.1`、`ro.vtf.4kui.mtk=1`，给 App 的显示模式只有 1920×1080。还缺聚好看在前台时的 `dumpsys SurfaceFlinger`，看不出能不能做 4K 界面。
 - 亮度：画质接口在共享库 `com.hsp.rod`（JNI `libhsprod_jni.vt.hsp.so`），系统设置把它声明成可选库。哪个类、哪个方法管背光，还在等报告人列出 jar 里的类。
 - 有一次开机停在聚好看：当时诊断里守护是 `enabled=false`，无障碍列表里没有 Aerial，Aerial 是手动打开的。还不知道是海信清了列表还是禁用了组件，已请报告人下次先读设置再打开 Aerial。
+
+## 海信 70V1F-S（`NOVA72691`，NT72691，安卓 9，固件 04.02.60.03，PR #872，2026-10-28/29 报告人实测）
+
+报告人用自己的桌面 App 试的，不是 Aerial。原桌面是 `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`（聚好看），HOME priority 50，第三方桌面的 priority 被压成 0。
+
+- **不要禁用聚好看的桌面组件**（`pm disable … LauncherActivity`）：开机不再发出 HOME 的 `START`，没有窗口可画，开机动画不退出，`sys.boot_completed` 一直为空（两次开机各看了 4 分钟）。换成系统设置里的 `.FallbackHome` 也一样，它反复 finish 再被拉起。
+- `cmd package set-home-activity` 返回 `Success`，但只写成 `always="false"`，主页键仍进聚好看。
+- `settings put system settings_startup_source_custom_pkg_key <包名>` 改了两次、重启两次，开机仍进聚好看（和上面「开机自启」一节一致）。
+- 第三方无障碍服务能绑定，收不到聚好看的窗口事件，和 Vidda C1S（#545）一样。
+- `adb shell input keyevent 3` 被固件吞掉，日志里没有任何 `START`。这台上测主页键只能用实体遥控器。
+- 第三方 App 在 `boot_completed` 之后 8–10 秒才能启动，之前 `am start` 报 `Activity class … does not exist`。
+- `am kill` 对聚好看无效；`am force-stop com.jamdeo.tv.vod` 能释放约 180 MB，下次开机系统照样拉起。
+- **没测过的**：1.49 起的用量统计接管（C1S 上 1–2 秒回到 Aerial）、`persist.vt.use_home_pkg`、`persist.sys.boot.source_pkg`。报告里「不 root 接管不了」的结论不包括这三条。
