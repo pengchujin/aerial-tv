@@ -53,7 +53,7 @@ Amlogic 平台、Android 6.0.x 的一批小米电视和盒子，问题基本相�
 
 ## 「桌面」磁贴黑屏（#2157，MiTV-ANTL0，安卓 5.1.1，PatchWall 3.38.1017）
 
-这个版本的 `com.mitv.tvhome` 把启动入口（`LEANBACK_LAUNCHER`）挂在内置的当贝音乐欢迎页 `com.dangbei.dbmusic.model.welcome.ui.WelcomeActivity` 上，它跳到没有 App 能打开的 `music://` 链接后停在黑屏。报告人用 `am start -n com.mitv.tvhome/.MainActivity` 能进 PatchWall。main 上（2.37 之后）：入口既不是桌面页、类名也不在 `com.mitv.tvhome` 下时，磁贴改开它的桌面页（`StandIn.homeBehind`），Lite 同样。安卓 5 模拟器上用仿真的包对比过，2.37 打开欢迎页，新版打开桌面页；MFTR0 上磁贴照旧走系统主页键那条路。没有在 ANTL0 上验证。
+这个版本的 `com.mitv.tvhome` 把启动入口（`LEANBACK_LAUNCHER`）挂在内置的当贝音乐欢迎页 `com.dangbei.dbmusic.model.welcome.ui.WelcomeActivity` 上，它跳到没有 App 能打开的 `music://` 链接后停在黑屏。报告人用 `am start -n com.mitv.tvhome/.MainActivity` 能进 PatchWall。2.38 起：入口既不是桌面页、类名也不在 `com.mitv.tvhome` 下时，磁贴改开它的桌面页（`StandIn.homeBehind`），Lite 同样。安卓 5 模拟器上用仿真的包对比过，2.37 打开欢迎页，新版打开桌面页；MFTR0 上磁贴照旧走系统主页键那条路。没有在 ANTL0 上验证。
 
 ## keep_adb 把 TCP 模式的 adbd 停死（#1099，小米电视 3 MiTV3_48，安卓 5.0.1）
 
