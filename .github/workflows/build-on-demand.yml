@@ -1,0 +1,37 @@
+name: Build on demand
+
+# Personal, fork-only workflow: not part of upstream. Builds the standard-flavor
+# release APK (debug-signed, since local/signing.properties isn't present here)
+# so a patch can be tested without a local Android toolchain.
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: "Product flavor to assemble (standard or guard)"
+        required: false
+        default: standard
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Assemble
+        run: |
+          flavor="${{ inputs.flavor }}"
+          flavor="${flavor:-standard}"
+          cap="$(echo "${flavor:0:1}" | tr '[:lower:]' '[:upper:]')${flavor:1}"
+          chmod +x gradlew
+          ./gradlew ":app:assemble${cap}Release" --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/**/*.apk
+          retention-days: 7
