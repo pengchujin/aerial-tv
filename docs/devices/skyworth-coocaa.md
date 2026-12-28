@@ -139,7 +139,7 @@ Aerial 1.69 standard 版，固件 `TQ1A.230205.002 / eng.www-da.20260205.170347`
 - 8R710_P8F 后续（#2085，2.34，报告人实测）：用 `sendevent` 走硬件按键后，在 Aerial 和第三方 App 里按主页键都不闪；上一条「第三方 App 仍先露桌面」是 `adb shell input keyevent 3` 的假象，它绕过了无障碍按键过滤。待机唤醒后 Aerial 没起来是另一件事：酷开进 STR 待机时 `com.tianci.system` 的 `SuspendHandler.killAllNormalProcess()` 强停 Aerial，守护也从无障碍列表里消失，`stopped=true` 的包收不到开机广播。保护名单会读 `persist.service.homepage.pkg`：开机后 `setprop` 成 `app.orchard.tv`，待机就不杀，唤醒后守护还在；但重启时固件按只读的 `/factory` 配置把它改回 `com.coocaa.aigc.home`，每次冷启动都要重设。App 自己写不了这个属性，也挡不住强停。冷重启本身正常。
 - 8H57_H5（#981，报告人的 logcat 和 `ps`）：酷开屏保开始时（`sky.action.dream.startSkyDream`），`com.skyworth.android.skyRMService`（system 用户）强停 Aerial，守护跟着停，之后按主页键先到酷开桌面。App 这边拦不住；变通是关掉电视自己的屏保 / 名画，只用 Aerial 的屏保。
 - 8R145_P3DM（Android 11）：`SkyProcManager` 会强停「不可见的非系统应用」，从 Aerial 打开别的 App 后 Aerial 就被杀，这时按主页键先到酷开桌面，等复活约 20–30 秒才回 Aerial（#106 的日志）。目前没有办法。
-- 创维/酷开 Whaley 55D2UK（helios，MStar，Android 5.0.2，arm64）：standard 版能装能接管，原桌面 `com.helios.guide` priority 1，设不成默认桌面，靠守护（主页键约 4 秒、先闪原桌面）；信号源走微鲸的 `com.whaley.tv.tvplayer.ui/.RootActivity`；亮度 `screen_brightness` 可调（#457）。
+- 创维/酷开 Whaley 55D2UK（helios，MStar，Android 5.0.2，arm64）：standard 版能装能接管，原桌面 `com.helios.guide` priority 1，设不成默认桌面，靠守护（主页键约 4 秒、先闪原桌面）；信号源走微鲸的 `com.whaley.tv.tvplayer.ui/.RootActivity`；亮度 `screen_brightness` 可调（#457）。 微鲸的设置按 `Data` 打开对应页面：`am start -a heliossetting.action.applaunch -n com.helios.setting/com.helios.activity.StartActivity --es Data "page=network"`（#2159 报告人实测；还有 `page=network_wireless`、`page=bluetooth` 等）。main 上（2.37 之后）网络按钮带这个参数，Lite 同样；只在安卓 5 模拟器上用仿真的包确认参数送到了，没有微鲸真机验证。
 
 - 5S09_A3（Tianci，MStar maserati，Android 6，#895，报告人在电视前核对）：`screen_brightness` 能写、`mActualBacklight` 跟着变，但面板亮度不变；背光在 `com.tianci.setting/.activity.PictureSoundSetting`（图像与声音）里，酷开自己调背光时 Settings 不变。没有 `com.skyworth.setting`。1.71 起 devices.json 标 `ignoresScreenBrightness`，亮度按钮打开这个页面。信号源：TvInputManager 为空，控制中心「信号源」打开 `coocaa.intent.action.SOURCE_DIALOG` 能切；切换由 `com.tianci.tv/.SkyLauncher` 带 extras 完成，报告人试的 `source`/`sourceIndex`/`inputSource`/`index` 都不行；HDMI 1 = 23，HDMI 2 = 24。
 - 6S58_K6S（MStar，#2021，报告人 Agent 实测）：有 `com.mstar.android.jar`，但系统服务里没有 `mstar.TvManager`，`TvManager.getInstance()` 在后台线程等 16 秒才失败，控制中心的亮度行也跟着等。main 上（未发版）`VendorBacklight` 先查 `ServiceManager.listServices()`，没有 tvmanager 就跳过，亮度按钮仍跳到系统图像设置。另有 `android.ITVService`、`mstar.miPWM` 两个服务，没有接口定义，没往下做。没有真机验证。
@@ -313,3 +313,14 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 原桌面是京东的 `com.jd.tvos.launcher`，HOME 是 `ui.activity.TvEntryActivity`。重启后固件把 HOME 解析改回京东桌面，`set-home-activity` 能改回来，但每次重启都要再设。
 - 按主页键：系统（uid 1000）20–42 ms 内按组件启动 TvEntryActivity，不经过 HOME 解析，只能靠守护拉回。拉回后京东自己的进程（uid 10021）有时在 16–307 ms 内再起 `.MainActivity`、`ui.activity.elder.ElderMainActivity`（长辈模式），守护把它们当成用户打开的 App，停在长辈模式桌面直到下次按键（5 次里 3 次）。main 上（未发版）把这两个界面加进 `HOME_SCREENS_BEHIND_TRAMPOLINES`，没有真机验证。
 - `filterHomeAlways` 在这台更糟：按主页键落到长辈模式桌面、12 秒不回。不要开。
+
+## SWTV-25CN-P（Android 14，#2158，2.36，2026-12-27 报告人 Agent 实测）
+
+- 冷启动和主页键正常；待机后唤醒先闪 3–5 秒原桌面（`com.skyworth.launcher`）。报告人的日志里，待机后 Aerial 的进程已经没了、守护也被关掉，唤醒时进程重新起来约 0.5 秒后 Aerial 才被拉到前台；从亮屏到进程起来这一段没有日志。
+- 默认桌面改不了：`cmd role add-role-holder`、`set-home-activity` 都报成功，解析结果仍是 `com.skyworth.launcher`。没有 `skyresource` 服务，应用详情页也没有自启动开关。
+- `filterHomeAlways` 能让主页键不先闪原桌面（代价是按住音量只走一格），和唤醒时的闪无关；`guard_off_in_standby` 开着也没改善（唤醒仍闪约 3.7 秒）。
+- 没修，等从按电源键之前开始的唤醒日志。
+
+## 7AA49_P3DGT（T963，安卓 9，#2137 #2161）开机停在原桌面
+
+报告人 2.37 上主页键已稳定，开机仍要按一次主页键。#2161 的日志是升级前那次开机（2026-12-27 20:22）：原桌面开机后 25.4 秒到前台，Aerial 自己约 0.4 秒后发起启动，28.4 秒到前台，没有 `Boot Denial`。升级后的开机还没有日志；「应用启动管理」有没有用也还不知道。

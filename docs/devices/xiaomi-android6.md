@@ -51,6 +51,10 @@ Amlogic 平台、Android 6.0.x 的一批小米电视和盒子，问题基本相�
 
 这台没开守护、Aerial 是默认桌面。系统在开机约 3 分钟后才发 `BOOT_COMPLETED`，`BootReceiver` 收到就打开 Aerial，正好盖住用户从 Aerial 打开的视频 App，每次开机一次。改为：Aerial 上一次是自己打开 App 才退到后面的，就不动（`MainActivity.leftForAnApp`）。没有真机验证。
 
+## 「桌面」磁贴黑屏（#2157，MiTV-ANTL0，安卓 5.1.1，PatchWall 3.38.1017）
+
+这个版本的 `com.mitv.tvhome` 把启动入口（`LEANBACK_LAUNCHER`）挂在内置的当贝音乐欢迎页 `com.dangbei.dbmusic.model.welcome.ui.WelcomeActivity` 上，它跳到没有 App 能打开的 `music://` 链接后停在黑屏。报告人用 `am start -n com.mitv.tvhome/.MainActivity` 能进 PatchWall。main 上（2.37 之后）：入口既不是桌面页、类名也不在 `com.mitv.tvhome` 下时，磁贴改开它的桌面页（`StandIn.homeBehind`），Lite 同样。安卓 5 模拟器上用仿真的包对比过，2.37 打开欢迎页，新版打开桌面页；MFTR0 上磁贴照旧走系统主页键那条路。没有在 ANTL0 上验证。
+
 ## keep_adb 把 TCP 模式的 adbd 停死（#1099，小米电视 3 MiTV3_48，安卓 5.0.1）
 
 开机窗口里 5555 不通时，`keep_adb` 会把 `adb_enabled` 切 0 再切 1 来重启 adbd（为本页的 MiTV4 安卓 6 写的，#454）。小米电视 3 上这一切让 TCP 模式的 adbd 停掉、再也起不来，报告人的 Agent 关掉 `keep_adb` 后恢复。改为只在安卓 6–10 做这一步。
