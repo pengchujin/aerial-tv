@@ -42,6 +42,8 @@ object SystemIntents {
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.tcl.settings", "com.tcl.settings.MainActivity")),
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.pptv.setting", "com.pptv.setting.root.SettingsActivity")),
         Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.misckey.main/mainPage")),
+        // Whaley (Android 5.0) answers no settings action, as in the full app (#292).
+        Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.helios.setting", "com.helios.activity.StartActivity")),
     )
 
     fun network(context: Context, ethernet: Boolean): Intent = first(
@@ -66,6 +68,9 @@ object SystemIntents {
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.tcl.settings", "com.tcl.settings.ui.MainActivity")),
         Intent("android.intent.action.WIFISETTING").setPackage("com.tcl.settings"),
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.tcl.settings", "com.tcl.settings.MainActivity")),
+        // Whaley: the exported entry of its settings opens the page named in "Data" (full app, #2159).
+        Intent("heliossetting.action.applaunch").setComponent(ComponentName("com.helios.setting", "com.helios.activity.StartActivity"))
+            .putExtra("Data", "page=network"),
     )
 
     // Same OEM network category as SystemProbe (#760), not the direct Wi-Fi list.

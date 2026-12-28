@@ -206,7 +206,8 @@ class XgimiSettingsTest {
             val actual = select(context)
             assertTrue("Candidate $index: $actual", expected.filterEquals(actual))
             assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, actual.flags)
-            assertNull(actual.extras)
+            assertEquals(expected.extras?.keySet().orEmpty(), actual.extras?.keySet().orEmpty())
+            assertEquals(expected.getStringExtra("Data"), actual.getStringExtra("Data"))
             pm.removeActivity(components[index])
         }
         assertTrue(candidates.last().filterEquals(select(context)))
@@ -228,7 +229,8 @@ class XgimiSettingsTest {
         Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.settings.net/wifi_misckey")),
         Intent(Settings.ACTION_SETTINGS),
         explicit(Intent.ACTION_MAIN, "com.tcl.settings", "com.tcl.settings.ui.MainActivity"),
-        explicit(Intent.ACTION_MAIN, "com.helios.setting", "com.helios.activity.StartActivity"),
+        explicit("heliossetting.action.applaunch", "com.helios.setting", "com.helios.activity.StartActivity")
+            .putExtra("Data", "page=network"),
     )
 
     private fun explicit(action: String, pkg: String, name: String) =
