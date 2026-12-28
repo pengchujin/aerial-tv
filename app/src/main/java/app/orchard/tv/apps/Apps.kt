@@ -165,6 +165,15 @@ object AppCatalog {
         // inputs, so the bar is the one way to its HDMI ports from Home.
         ComponentName("com.baofengtv.tvplayer", "com.baofengtv.tvplayer.MainActivity"),
         ComponentName("com.bftv.fui.biu", "com.bftv.fui.biu.views.activity.FRowActivity"),
+        // Skyworth/Coocaa 5S21 family (50K2, 7626K2; this one a Coocaa_Android_TV "sky638_5s21",
+        // Android 5.1.1). TvInputManager reports no inputs on this chipset (matches the README's
+        // "信号源列不出来" note for 5S21/5S05/8H66 H7), and the vendor's own input-source screen,
+        // com.tianci.tv/.SkyLauncher, has no launcher category -- only an implicit
+        // coocaa.intent.action.TV + CATEGORY_DEFAULT filter -- so it never appears via the normal
+        // queries either. Confirmed exported (targetSdk 17, filtered, no exported=false) and
+        // startable with `am start -n com.tianci.tv/.SkyLauncher` on the test unit; its own label
+        // is the generic "电视服务" (TVService), kept as-is rather than overridden.
+        ComponentName("com.tianci.tv", "com.tianci.tv.SkyLauncher"),
     )
 
     /**
