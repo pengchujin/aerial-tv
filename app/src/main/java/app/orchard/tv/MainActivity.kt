@@ -1437,7 +1437,21 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         FilmAfterInput.noteOpened(this, intent)
         if (HisiliconTpvSources.open(this, intent)) return
-        if (MstarSources.open(this, intent)) return
+        if (MstarSources.open(this, intent)) {
+            // No vendor page to switch to (see MstarSources' class doc): the chip-level switch
+            // leaves Aerial's own opaque window sitting over whatever port it just switched to, so
+            // nothing is ever visible (Coocaa 5S21 / sky638_5s21, issue reported 2026-12-29: HDMI
+            // tiles "did nothing" from the viewer's side, though the native register did move).
+            // Confirmed on that unit: once Aerial's window steps aside, the TV's own stock launcher
+            // (com.tianci.tv) shows the port's native state (e.g. its "HDMI1 searching.." plate)
+            // correctly by itself, the same transitional screen Skyworth firmwares show during any
+            // input switch (see HomeGuardService.SOURCE_SWITCHERS). Opened on purpose, like a tile
+            // for an app that is itself a Home (allowInputThroughHome): the guard must not take the
+            // stock launcher for an unwanted cover and pull Aerial back over the port.
+            HomeGuardService.allowStockLauncher(this)
+            moveTaskToBack(true)
+            return
+        }
         if (intent.hasExtra("inputSrc")) allowInputThroughHome(intent)
         // Older Konka: the input first, then its page, which only shows what is on (issue #710).
         if (KonkaSources.needsSwitch(intent)) {

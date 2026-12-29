@@ -16,7 +16,10 @@ import android.util.Log
  * calls ... switched there": KKCommonManager, MStar's TvCommonManager and TvManager).
  *
  * There being no vendor page left to open afterward, [open] does the whole job itself and the
- * source's intent is never started as an Activity.
+ * source's intent is never started as an Activity. It returning true still leaves Aerial's own
+ * window in front, which hides whatever the switch should show (issue reported 2026-12-29 on the
+ * Coocaa 5S21 above: the register moved, nothing visible changed); the caller (MainActivity.open)
+ * is the one that steps Aerial's window aside afterward.
  */
 internal object MstarSources {
     private const val TAG = "AerialMstarSources"
