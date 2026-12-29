@@ -903,15 +903,10 @@ fun VpnBadge(color: Color, modifier: Modifier = Modifier, fontSize: TextUnit = 1
     )
 }
 
-/**
- * Top right: network and, once the shelf clock has scrolled away, the time. Focusable: it is
- * where Up from the top row leads, and it opens Control Center.
- */
+/** Top right: network and Control Center. Focusable: Up from the top row leads here. */
 @Composable
 fun StatusPill(
-    now: LocalDateTime,
     network: NetworkStatus,
-    showTime: Boolean,
     enabled: Boolean,
     focusRequester: FocusRequester,
     onFocused: (Boolean) -> Unit,
@@ -949,9 +944,6 @@ fun StatusPill(
             GlyphIcon(glyph, fg, 17.dp, level = network.level)
             if (network.vpn) VpnBadge(fg)
             rememberBattery()?.let { BatteryBadge(it, fg) }
-            if (showTime) {
-                BasicText(timeText(now), style = Type.Headline.copy(color = fg))
-            }
             GlyphIcon(Glyph.Switches, fg, 17.dp)
         }
     }
