@@ -28,6 +28,21 @@ internal object MstarSources {
     /** Range boundaries and placeholders in TvOsType.EnumInputSource, not real ports. */
     private val BOUNDARY = Regex(".*_(MAX|NUM)$|^E_INPUT_SOURCE_NONE$")
 
+    /**
+     * Coocaa 5S21 / sky638_5s21 (Android 5.1.1, firmware 018.012.100): getSourceList() never
+     * returns the HDMI or HDMI2 ordinal, on or off the port, confirmed with the mstar_probe
+     * diagnostic build (2026-12-29) - raw_ports only ever held CVBS/ATV/VGA ordinals, never 23
+     * or 24. The TV's own TV_INPUT panel lists HDMI1, HDMI2/MHL, 视频 (CVBS), 模拟电视 (ATV) and
+     * 地面数字 (DTV); VGA is not one of its ports despite showing up from getSourceList(), and
+     * GetInputSourceStatus() reports every port as disconnected whether or not it truly exists,
+     * so it cannot stand in either. No vendor settings app to read a real port list from instead
+     * (see the class doc below), hence this fixed list for this one device.
+     */
+    private val SKY638_5S21_PORTS = setOf(
+        "E_INPUT_SOURCE_HDMI", "E_INPUT_SOURCE_HDMI2", "E_INPUT_SOURCE_CVBS",
+        "E_INPUT_SOURCE_ATV", "E_INPUT_SOURCE_DTV",
+    )
+
     fun load(context: Context): List<TvSource> {
         return runCatching {
             val managerClass = Class.forName(MANAGER)
@@ -39,11 +54,11 @@ internal object MstarSources {
                 managerClass.getMethod("GetInputSourceStatus").invoke(manager) as? BooleanArray
             }.getOrNull()
             val constants = sourceClass.enumConstants.orEmpty().filterIsInstance<Enum<*>>()
-            ports.distinct().mapNotNull { ordinal ->
-                val entry = constants.getOrNull(ordinal) ?: return@mapNotNull null
-                if (BOUNDARY.containsMatchIn(entry.name)) return@mapNotNull null
-                val (label, kind) = describe(entry.name) ?: return@mapNotNull null
-                TvSource(
+            fun build(ordinal: Int): TvSource? {
+                val entry = constants.getOrNull(ordinal) ?: return null
+                if (BOUNDARY.containsMatchIn(entry.name)) return null
+                val (label, kind) = describe(entry.name) ?: return null
+                return TvSource(
                     id = "mstar:${entry.name}",
                     label = label,
                     kind = kind,
@@ -51,7 +66,16 @@ internal object MstarSources {
                     deviceName = null,
                     intent = Intent(SWITCH_ACTION).putExtra(ORDINAL_EXTRA, ordinal),
                 )
-            }.distinctBy { it.id }.sortedWith(compareBy({ it.kind.ordinal }, { it.label }))
+            }
+            val fromPorts = ports.distinct().mapNotNull(::build)
+            // Only steps in where this firmware's own list left out every HDMI port: a future
+            // build that fixes getSourceList() upstream goes back to reporting its own list as is.
+            val fallback = if (fromPorts.none { it.kind == SourceKind.Hdmi } && android.os.Build.DEVICE == "sky638_5s21") {
+                SKY638_5S21_PORTS.mapNotNull { name -> constants.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.let(::build) }
+            } else {
+                emptyList()
+            }
+            (fromPorts + fallback).distinctBy { it.id }.sortedWith(compareBy({ it.kind.ordinal }, { it.label }))
         }.onFailure { Log.w(TAG, "Could not read the native MStar input list", it) }.getOrDefault(emptyList())
     }
 
