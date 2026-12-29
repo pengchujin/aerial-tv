@@ -161,6 +161,9 @@ fun AppTile(
     onClick: (Rect?) -> Unit,
     onLongPress: (Rect?) -> Unit,
     modifier: Modifier = Modifier,
+    /** Explicit horizontal neighbors for Home's cyclic app grid. */
+    leftFocusRequester: FocusRequester? = null,
+    rightFocusRequester: FocusRequester? = null,
     /** Last tile of its row: Right stops here instead of finding the status pill above (#211). */
     rowEnd: Boolean = false,
     /** False on the glass plate: the top row shows no names there, as on tvOS 26. */
@@ -404,7 +407,11 @@ fun AppTile(
                         },
                     )
                 }
-                .focusProperties { if (rowEnd) right = FocusRequester.Cancel }
+                .focusProperties {
+                    leftFocusRequester?.let { left = it }
+                    if (rightFocusRequester != null) right = rightFocusRequester
+                    else if (rowEnd) right = FocusRequester.Cancel
+                }
                 // The tile's name for a screen reader (TalkBack, issue #1476), whether or not it is
                 // drawn under the tile; double tap opens the app, a long one opens its menu.
                 .semantics {
