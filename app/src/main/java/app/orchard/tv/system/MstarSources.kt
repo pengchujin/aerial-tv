@@ -20,6 +20,15 @@ import android.util.Log
  * window in front, which hides whatever the switch should show (issue reported 2026-12-29 on the
  * Coocaa 5S21 above: the register moved, nothing visible changed); the caller (MainActivity.open)
  * is the one that steps Aerial's window aside afterward.
+ *
+ * [open] used to hand the native call to a detached thread and return at once, trusting it to
+ * land on its own. On this low-memory Android 5.1.1 set, the caller backgrounding Aerial right
+ * after (to step its window aside, above) could get Aerial's whole process reclaimed before that
+ * thread's reflection call ran - the switch was then lost with no trace, not even a failure log
+ * (confirmed 2026-12-29 on the Coocaa 5S21 above: HDMI2 selected, the stock launcher came to
+ * front as designed, but still read "HDMI1 no signal" - [switchTo] never logged a line either
+ * way). [open] now waits for it, bounded by [SWITCH_TIMEOUT_MS] so one hung vendor call cannot
+ * hang Aerial's main thread forever, and returns whether it actually switched.
  */
 internal object MstarSources {
     private const val TAG = "AerialMstarSources"
@@ -27,6 +36,7 @@ internal object MstarSources {
     private const val SOURCE_ENUM = "com.mstar.android.tvapi.common.vo.TvOsType\$EnumInputSource"
     private const val SWITCH_ACTION = "app.orchard.tv.action.MSTAR_SET_SOURCE"
     private const val ORDINAL_EXTRA = "mstarOrdinal"
+    private const val SWITCH_TIMEOUT_MS = 1500L
 
     /** Range boundaries and placeholders in TvOsType.EnumInputSource, not real ports. */
     private val BOUNDARY = Regex(".*_(MAX|NUM)$|^E_INPUT_SOURCE_NONE$")
@@ -108,18 +118,24 @@ internal object MstarSources {
         if (intent.action != SWITCH_ACTION) return false
         val ordinal = intent.getIntExtra(ORDINAL_EXTRA, -1)
         if (ordinal < 0) return false
-        Thread({ switchTo(ordinal) }, "AerialMstarInput").start()
-        return true
+        // Waits for switchTo on its own thread rather than firing it and returning at once (see
+        // the class doc for why): the caller only steps Aerial's window aside once this returns,
+        // so by the time it does the switch has either genuinely landed or given up, never left
+        // mid-flight for Aerial's own process to be reclaimed under.
+        var result = false
+        val worker = Thread({ result = switchTo(ordinal) }, "AerialMstarInput")
+        worker.start()
+        worker.join(SWITCH_TIMEOUT_MS)
+        return result
     }
 
-    private fun switchTo(ordinal: Int) {
-        runCatching {
-            val managerClass = Class.forName(MANAGER)
-            val sourceClass = Class.forName(SOURCE_ENUM)
-            val source = sourceClass.enumConstants?.getOrNull(ordinal) ?: error("no input $ordinal")
-            val manager = managerClass.getMethod("getInstance").invoke(null)
-            val switched = managerClass.getMethod("setInputSource", sourceClass).invoke(manager, source)
-            DiagLog.i("mstar: switched to $source: $switched")
-        }.onFailure { Log.w(TAG, "Could not switch the MStar input to $ordinal", it) }
-    }
+    /** The native switch itself; true only if the call went through with no exception. */
+    private fun switchTo(ordinal: Int): Boolean = runCatching {
+        val managerClass = Class.forName(MANAGER)
+        val sourceClass = Class.forName(SOURCE_ENUM)
+        val source = sourceClass.enumConstants?.getOrNull(ordinal) ?: error("no input $ordinal")
+        val manager = managerClass.getMethod("getInstance").invoke(null)
+        val switched = managerClass.getMethod("setInputSource", sourceClass).invoke(manager, source)
+        DiagLog.i("mstar: switched to $source: $switched")
+    }.onFailure { Log.w(TAG, "Could not switch the MStar input to $ordinal", it) }.isSuccess
 }
