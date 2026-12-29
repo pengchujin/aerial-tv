@@ -1442,14 +1442,24 @@ class MainActivity : ComponentActivity() {
             // leaves Aerial's own opaque window sitting over whatever port it just switched to, so
             // nothing is ever visible (Coocaa 5S21 / sky638_5s21, issue reported 2026-12-29: HDMI
             // tiles "did nothing" from the viewer's side, though the native register did move).
-            // Confirmed on that unit: once Aerial's window steps aside, the TV's own stock launcher
-            // (com.tianci.tv) shows the port's native state (e.g. its "HDMI1 searching.." plate)
-            // correctly by itself, the same transitional screen Skyworth firmwares show during any
-            // input switch (see HomeGuardService.SOURCE_SWITCHERS). Opened on purpose, like a tile
-            // for an app that is itself a Home (allowInputThroughHome): the guard must not take the
-            // stock launcher for an unwanted cover and pull Aerial back over the port.
-            HomeGuardService.allowStockLauncher(this)
-            moveTaskToBack(true)
+            // moveTaskToBack(true) alone does not fix this: Aerial holds the HOME role on this
+            // unit, and with no vendor page ready to grab the vacated foreground, the system just
+            // relaunches Aerial's own Home task in the same frame (confirmed 2026-12-29: dumpsys
+            // window's mCurrentFocus stayed app.orchard.tv across 8s on four of six ports, and the
+            // screenshot still showed Aerial's own wallpaper, not the port's native state). Explicitly
+            // starting the TV's own stock launcher wins that race instead of hoping it joins:
+            // com.tianci.tv/.SkyLauncher (Apps.UNLISTED_ENTRIES' "电视服务" tile; confirmed
+            // startable with `am start -n com.tianci.tv/.SkyLauncher`) shows the port's native state
+            // by itself once in front, and HomeGuardService.SOURCE_SWITCHERS already exempts
+            // com.tianci.tv from being taken for an unwanted cover. Opened on purpose, like a tile
+            // for an app that is itself a Home (allowInputThroughHome). Falls back to moveTaskToBack
+            // for any other no-vendor-page MStar TV that lacks this launcher.
+            HomeGuardService.allowStockLauncher(this, place = MSTAR_STOCK_LAUNCHER)
+            try {
+                startActivity(Intent().setComponent(MSTAR_STOCK_LAUNCHER))
+            } catch (e: Exception) {
+                moveTaskToBack(true)
+            }
             return
         }
         if (intent.hasExtra("inputSrc")) allowInputThroughHome(intent)
@@ -1506,6 +1516,13 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /**
+         * The stock launcher MstarSources.open()'s caller starts explicitly so it can show a no
+         * vendor-page MStar TV's native input state (Coocaa 5S21 / sky638_5s21; see MstarSources'
+         * class doc and the open() call site). Also Apps.UNLISTED_ENTRIES' "电视服务" tile.
+         */
+        private val MSTAR_STOCK_LAUNCHER = ComponentName("com.tianci.tv", "com.tianci.tv.SkyLauncher")
+
         /** How long the film waits for Aerial to come back from Home's bounce (MFTR0: 120-290 ms). */
         private const val HOME_BOUNCE_MS = 500L
 
