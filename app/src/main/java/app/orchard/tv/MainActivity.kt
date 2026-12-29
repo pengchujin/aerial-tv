@@ -1454,9 +1454,9 @@ class MainActivity : ComponentActivity() {
             // com.tianci.tv from being taken for an unwanted cover. Opened on purpose, like a tile
             // for an app that is itself a Home (allowInputThroughHome). Falls back to moveTaskToBack
             // for any other no-vendor-page MStar TV that lacks this launcher.
-            HomeGuardService.allowStockLauncher(this, place = MSTAR_STOCK_LAUNCHER)
+            HomeGuardService.allowStockLauncher(this, place = MstarSources.STOCK_LAUNCHER)
             try {
-                startActivity(Intent().setComponent(MSTAR_STOCK_LAUNCHER))
+                startActivity(Intent().setComponent(MstarSources.STOCK_LAUNCHER))
             } catch (e: Exception) {
                 moveTaskToBack(true)
             }
@@ -1516,13 +1516,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /**
-         * The stock launcher MstarSources.open()'s caller starts explicitly so it can show a no
-         * vendor-page MStar TV's native input state (Coocaa 5S21 / sky638_5s21; see MstarSources'
-         * class doc and the open() call site). Also Apps.UNLISTED_ENTRIES' "电视服务" tile.
-         */
-        private val MSTAR_STOCK_LAUNCHER = ComponentName("com.tianci.tv", "com.tianci.tv.SkyLauncher")
-
         /** How long the film waits for Aerial to come back from Home's bounce (MFTR0: 120-290 ms). */
         private const val HOME_BOUNCE_MS = 500L
 

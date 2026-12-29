@@ -1,5 +1,6 @@
 package app.orchard.tv.system
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -37,6 +38,17 @@ internal object MstarSources {
     private const val SWITCH_ACTION = "app.orchard.tv.action.MSTAR_SET_SOURCE"
     private const val ORDINAL_EXTRA = "mstarOrdinal"
     private const val SWITCH_TIMEOUT_MS = 1500L
+
+    /**
+     * The stock launcher a caller of [open] should bring to front afterward, on a no-vendor-page
+     * MStar TV where the chip-level switch alone leaves nothing visible (see the class doc, and
+     * MainActivity.open's call site for the full reasoning). Also Apps.UNLISTED_ENTRIES' "电视服务"
+     * tile. Shared so every caller of [open] steps Aerial's window aside the same way; ConfigReceiver's
+     * `open_source` debug command used to skip this and so looked like a dead switch (issue, Coocaa
+     * 5S21, 2026-12-29: ADB open_source left mResumedActivity on MainActivity even though the native
+     * register had moved).
+     */
+    val STOCK_LAUNCHER = ComponentName("com.tianci.tv", "com.tianci.tv.SkyLauncher")
 
     /** Range boundaries and placeholders in TvOsType.EnumInputSource, not real ports. */
     private val BOUNDARY = Regex(".*_(MAX|NUM)$|^E_INPUT_SOURCE_NONE$")
