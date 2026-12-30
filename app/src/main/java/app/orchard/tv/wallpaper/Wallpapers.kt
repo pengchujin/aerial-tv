@@ -896,7 +896,7 @@ object Wallpapers {
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Triple(o.getString("date"), o.getString("title"), o.getString("caption"))
-        }.filter { File(dailyDir, it.first + ".jpg").exists() }
+        }.filter { isCompleteDailyJpeg(File(dailyDir, it.first + ".jpg")) }
     }.getOrDefault(emptyList())
 
     private var lastDailyRefresh = 0L
@@ -931,6 +931,7 @@ object Wallpapers {
      */
     private fun hasTodaysDaily(): Boolean = runCatching {
         val arr = JSONArray(File(dailyDir, "index.json").readText())
+        if ((0 until arr.length()).any { !isCompleteDailyJpeg(File(dailyDir, arr.getJSONObject(it).getString("date") + ".jpg")) }) return@runCatching false
         dailyIsCurrent((0 until arr.length()).map { arr.getJSONObject(it).optString("start") }, System.currentTimeMillis())
     }.getOrDefault(false)
 
@@ -960,19 +961,19 @@ object Wallpapers {
                 val json = JSONObject(get("https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=$market").decodeToString())
                 // Only once the new market's list is here: offline, the photos on hand stay.
                 if (before != market) dailyDir.listFiles { f -> f.extension == "jpg" }?.forEach { it.delete() }
-                if (before != market || !marketFile.exists()) marketFile.writeText(market)
+                if (before != market || !marketFile.exists()) replaceDailyFile(marketFile) { it.writeText(market) }
                 val images = json.getJSONArray("images")
                 val index = JSONArray()
                 for (i in 0 until images.length()) {
                     val img = images.getJSONObject(i)
                     val date = img.getString("startdate")
                     val file = File(dailyDir, "$date.jpg")
-                    if (!file.exists()) {
+                    cacheDailyJpeg(file) { tmp ->
                         // url is the 1920×1080 picture; a UI drawn above 1080p gets the UHD one, and
                         // so does a portrait one, which shows only its middle, 1080 px tall in the small one.
                         val path = if (screenW > 1920 || screenH > 1080) img.getString("urlbase") + "_UHD.jpg" else img.getString("url")
                         val bytes = get("https://cn.bing.com" + path)
-                        file.writeBytes(bytes)
+                        tmp.writeBytes(bytes)
                     }
                     val copyright = img.optString("copyright")
                     val title = img.optString("title").ifBlank { copyright.substringBefore(" (").ifBlank { date } }
@@ -999,6 +1000,7 @@ object Wallpapers {
         c.connectTimeout = 10_000
         c.readTimeout = 20_000
         return try {
+            if (c.responseCode != HttpURLConnection.HTTP_OK) error("daily photo HTTP ${c.responseCode}")
             c.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(16 * 1024)
