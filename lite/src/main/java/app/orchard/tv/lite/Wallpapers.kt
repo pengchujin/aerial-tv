@@ -217,7 +217,7 @@ object Wallpapers {
      */
     fun hasTodaysDaily(): Boolean = runCatching {
         val arr = JSONArray(File(dailyDir, "index.json").readText())
-        if ((0 until arr.length()).any { !isCompleteDailyJpeg(File(dailyDir, arr.getJSONObject(it).getString("date") + ".jpg")) }) return@runCatching false
+        if (!hasCompleteDailyPhotos(dailyDir, arr)) return@runCatching false
         val fmt = SimpleDateFormat("yyyyMMddHHmm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC"); isLenient = false }
         val newest = (0 until arr.length()).mapNotNull { i ->
             arr.getJSONObject(i).optString("start").takeIf { it.length == 12 }?.let { runCatching { fmt.parse(it)?.time }.getOrNull() }
