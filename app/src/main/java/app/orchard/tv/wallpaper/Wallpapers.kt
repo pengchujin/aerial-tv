@@ -931,7 +931,7 @@ object Wallpapers {
      */
     private fun hasTodaysDaily(): Boolean = runCatching {
         val arr = JSONArray(File(dailyDir, "index.json").readText())
-        if ((0 until arr.length()).any { !isCompleteDailyJpeg(File(dailyDir, arr.getJSONObject(it).getString("date") + ".jpg")) }) return@runCatching false
+        if (!hasCompleteDailyPhotos(dailyDir, arr)) return@runCatching false
         dailyIsCurrent((0 until arr.length()).map { arr.getJSONObject(it).optString("start") }, System.currentTimeMillis())
     }.getOrDefault(false)
 

@@ -79,6 +79,22 @@ class DailyIndexTest {
         assertFalse(writeDailyIndex(root, sameFeed, "daily:latest"))
     }
 
+    @Test fun incompleteOlderPhotoRequiresAnotherRefresh() {
+        val feed = refresh(null, "20261103", "20261102", "20261101")
+        assertTrue(hasCompleteDailyPhotos(root, feed))
+
+        val bytes = photo("20261102").readBytes()
+        photo("20261102").writeBytes(bytes.copyOf(20))
+        assertTrue(isCompleteDailyJpeg(photo("20261103")))
+        assertFalse(hasCompleteDailyPhotos(root, feed))
+
+        assertTrue(cacheDailyJpeg(photo("20261102")) { it.writeBytes(bytes) })
+        assertTrue(hasCompleteDailyPhotos(root, feed))
+
+        assertTrue(photo("20261101").delete())
+        assertFalse(hasCompleteDailyPhotos(root, feed))
+    }
+
     @Test fun staleIndexCannotBreakANewRefresh() {
         photo("20261101").writeText("old")
         index.writeText("broken")

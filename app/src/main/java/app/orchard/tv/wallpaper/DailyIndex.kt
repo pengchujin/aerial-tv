@@ -3,6 +3,12 @@ package app.orchard.tv.wallpaper
 import org.json.JSONArray
 import java.io.File
 
+/** The current feed also needs refreshing when an older cached photo is missing or incomplete. */
+internal fun hasCompleteDailyPhotos(dailyDir: File, index: JSONArray): Boolean =
+    (0 until index.length()).all { i ->
+        isCompleteDailyJpeg(File(dailyDir, index.getJSONObject(i).getString("date") + ".jpg"))
+    }
+
 /**
  * The feed stays newest first for daily:latest. Keep one extra entry for a photo selected by
  * date on the phone page (#1653), until the selection changes. Pass null when changing markets:
