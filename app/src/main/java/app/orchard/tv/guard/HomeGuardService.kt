@@ -1018,7 +1018,11 @@ class HomeGuardService : AccessibilityService() {
         // ADB stayed off after every wake until switched on by hand (2026-12-04); every standby
         // stops Aerial there, so how the guard's state went wrong was lost with the process.
         val awakeFor = systemAwakeFor()?.let { minOf(it, own) } ?: own
-        if (GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
+        // Nor with Aerial's Home in front all along: no settings page was open to switch it off in.
+        // Xiaomi MiTV-ASTP0 (Android 9, 2.38) switched it off 2 min after a wake, on Home, and
+        // keep_adb ended (issue #2167, the reporter's keep_adb_ended).
+        val onHome = aerialResumed && SystemClock.uptimeMillis() - aerialResumedAt > ADB_DECIDE_DELAY_MS + ADB_LEFT_SETTINGS_MS
+        if (!onHome && GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
         GuardSetup.ensureAdb(this)
     }
 
@@ -2908,6 +2912,9 @@ class HomeGuardService : AccessibilityService() {
         private const val WAKE_WINDOW_MS = 15_000L
         /** How long after ADB is switched off to decide whose doing it was; see adbCheck. */
         private const val ADB_DECIDE_DELAY_MS = 2_000L
+
+        /** Home in front this long before ADB went off: not switched off on the way out of settings. */
+        private const val ADB_LEFT_SETTINGS_MS = 3_000L
         /** How far back systemAwakeFor looks for the screen going on or off. */
         private const val SCREEN_EVENT_LOOKBACK_MS = 10 * 60_000L
         // UsageEvents.Event.SCREEN_INTERACTIVE / SCREEN_NON_INTERACTIVE, Android 9.
