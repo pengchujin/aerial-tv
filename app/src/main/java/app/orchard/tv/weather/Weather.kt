@@ -340,8 +340,10 @@ object Weather {
                 ?.let { Triple(it.lat, it.lon, it.name) }
                 ?: runCatching {
                     val q = URLEncoder.encode(name.trim(), "UTF-8")
-                    val results = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=10&language=zh&format=json"))
-                        .optJSONArray("results")
+                    // The place is named in the language asked for; a Chinese name is only found under zh.
+                    val results = sequenceOf(Locale.getDefault().language, "zh").distinct()
+                        .mapNotNull { lang -> JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=10&language=$lang&format=json")).optJSONArray("results") }
+                        .firstOrNull()
                     val all = (0 until (results?.length() ?: 0)).map { results!!.getJSONObject(it) }
                     // The most populous of the name, a seat before a village where neither says: GeoNames
                     // codes some cities as plain places, so "jinzhou" took 晋州, a county seat in Hebei
