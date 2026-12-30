@@ -63,6 +63,7 @@ adb shell am broadcast -a app.orchard.tv.CONFIG -n app.orchard.tv/.guard.ConfigR
 | `"ignoresScreenBrightness": true` | 电视没有 `picture_backlight`，系统的 `screen_brightness` 写得进去但画面不变（海信 VIDAA 等），亮度一行改为打开电视自己的图像设置 |
 | `"filterHomeAlways": true` | 固件的主页键会强停前台的 App（每按一次闪一下黑或原桌面，红米投影仪 mt5873 #684）：守护在屏幕亮着时一直拦主页键。代价：按住音量只走一格。只在户主同意这个取舍时加。先 `adb shell "ps -A | grep app.orchard.tv"` 确认按主页键那一刻 Aerial 的进程还活着：进程被固件杀了（酷开 7S72_A4 的 SkyLowMem，#1845），这项没用 |
 | `"neverFilterKeys": true` | 按一次方向键跳好几格、连系统设置的列表也跳（乐视安卓 6，#115）：守护完全不过滤按键。代价：按主页键先闪一下原桌面，有的电视回 Aerial 要等 5 秒。只在户主同意这个取舍时加。TCL `tcl_mt5879_cn` 固件 2026100921 起已经内置（待机后要按两次电源键，#1839）；那台要是另写了自己的 profile，把这一项也带上 |
+| `"mstarPorts": ["HDMI", "HDMI2", "CVBS"]` | 创维 / 酷开的 MStar 老电视（有 `com.tianci.tv/.SkyLauncher`）信号源是空的或列错：写真实的口，名字是 `TvOsType.EnumInputSource` 去掉 `E_INPUT_SOURCE_`（`HDMI`、`HDMI2`、`CVBS`、`ATV`、`DTV`、`YPBPR`、`VGA`）。对照按遥控器信号源键出来的面板写。酷开 5S21（`sky638_5s21`）已经内置（#2171） |
 
 步骤：
 
@@ -88,7 +89,7 @@ adb shell am broadcast -a app.orchard.tv.CONFIG -n app.orchard.tv/.guard.ConfigR
 
 - 守护开着时电视待机后醒不来、必须拔电：试 `CONFIG --ez guard_off_in_standby true`（守护在关屏时退出、亮屏时回来，#371）。没有帮助就改回 `false`。
 - 小米待机后 ADB 连不上：`CONFIG --ez keep_adb true`。
-- 醒来停在原桌面：等 60 秒再看一次（小米低内存机型由同步服务拉回，要 30–60 秒）。还是原桌面，把自检里 `standby` 一行和 `report.sh` 一起交给作者。
+- 醒来停在原桌面：等 60 秒再看一次（小米固件开了 `low_ram` 的机型由同步服务拉回，要 30–60 秒）。还是原桌面，把自检里 `standby` 一行和 `report.sh` 一起交给作者。
 
 ### 开机停在原桌面（`reboot` 失败）
 

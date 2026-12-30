@@ -18,6 +18,7 @@
 | 松下 TH-55HX560C（创维代工，天赐系统，GX580C，m7221） | Android 8.0 | 主页键、返回都能回 Aerial；`TvInputManager` 一个信号源都没有，控制中心显示「没有可用的信号源」。还不知道天赐切信号源的接口 | #370 |
 | 8R134 / 8R145、K3 Pro 等 | Android 11 | 见 #43、#155：开机先进自家桌面，切信号源时经过 `com.tianci.tv/.SkyLauncher` | #43、#155 |
 | 1AA46_V58FP（酷开） | Android 9 | 默认开机 `Boot Denial: startProcessLocked()` 拦 Aerial 自启且重置 `accessibility_enabled=0`；报告人实测在电视「设置 → 应用 → 应用启动管理」中把 Aerial 设为「允许后台自启动 / 保持后台运行」（不要选「不处理」）后，开机 0 次拦截、`accessibility_enabled=1`，冷启动直达 Aerial | [#1891](https://github.com/pengchujin/aerial-tv/issues/1891) |
+| 1AA49_V58FP（T963，t5fl，固件 20260116） | Android 9 | 和上一行同一个机芯（`skyT963_1AA46`）、同样的 `Boot Denial`：开机和待机唤醒后停在酷开桌面，无障碍被清空；守护活着时实体遥控器的主页键能回 Aerial。「应用启动管理」有没有用还在等报告人试 | [#2169](https://github.com/pengchujin/aerial-tv/issues/2169) |
 
 ## 创维 / 酷开 K3 7T634_P3H（mt9633 / mt9952，Android 13）：1.87 复测（2026-11-08，#864）
 
@@ -324,3 +325,15 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 ## 7AA49_P3DGT（T963，安卓 9，#2137 #2161）开机停在原桌面
 
 报告人 2.37 上主页键已稳定，开机仍要按一次主页键。#2161 的日志是升级前那次开机（2026-12-27 20:22）：原桌面开机后 25.4 秒到前台，Aerial 自己约 0.4 秒后发起启动，28.4 秒到前台，没有 `Boot Denial`。升级后的开机还没有日志；「应用启动管理」有没有用也还不知道。
+
+## 3A233_P3F（酷开 43P3F，安卓 14，#2163，2.36）
+
+关机重启后回到原桌面。报告人的 Agent 查到固件开机时把 `persist.service.homepage.pkg/.cls` 写回 `com.tianci.movieplatform` / `com.coocaa.homepage.vast.HomePageActivity`；App 写不了这组属性，报告人用电脑上的脚本在开机后改回来。还没有开机后的诊断，不知道守护为什么没接管。
+
+## 5S21（50K2、7626K2，`sky638_5s21`，MStar monet，安卓 5.1.1，1 GB，PR #2171）：信号源
+
+- `TvInputManager` 没有输入，也没有 `com.skyworth.tv`、`com.mstar.tvsetting` 这类能打开某个口的页面。`com.mstar.android.tv.TvCommonManager` 不要权限就能读、能切（`setInputSource`）。
+- `getSourceList()` 不可靠：从来不含 HDMI / HDMI2（插没插东西都一样），反而有这台没有的 VGA；`GetInputSourceStatus()` 全是 false。真实的口是按信号源键出来的原生面板核对的：HDMI1、HDMI2/MHL、视频、模拟电视、地面数字，写在 `devices.json` 的 `mstarPorts`。
+- 切换以后 Aerial 自己的窗口还盖着画面；`moveTaskToBack` 没用（Aerial 是默认桌面，马上又被拉起来）。要打开 `com.tianci.tv/.SkyLauncher`，它在前台时显示当前信号源。
+- 顺序要先切换再打开：反过来时 Aerial 退到后台可能先被回收，切换就丢了。
+- 作者在电视上逐个打开验证的是 PR 里的写法；合入时改了入口位置和端口清单的来源（`system/MstarSources.kt`），改完还没有在这台上复测。

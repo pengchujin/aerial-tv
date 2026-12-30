@@ -61,6 +61,7 @@ These are fixed on the spot, with no new release. Aerial keeps each TV's correct
 | `"ignoresScreenBrightness": true` | No `picture_backlight`, and the system's `screen_brightness` takes writes without the picture changing (Hisense VIDAA and others): the brightness row opens the TV's own picture settings |
 | `"filterHomeAlways": true` | The firmware's Home force-stops the app in front (a black or stock-launcher flash on every press; Redmi Projector mt5873, #684): the guard takes Home whenever the screen is on. The cost: a held volume key moves one step only. Add it only if the owner accepts that. First check with `adb shell "ps -A | grep app.orchard.tv"` that Aerial's process is alive when Home is pressed: where the firmware has killed it (Coocaa 7S72_A4's SkyLowMem, #1845), this does nothing |
 | `"neverFilterKeys": true` | One press of a direction key moves several places, in the system settings too (LeTV, Android 6, #115): the guard filters no keys. The cost: Home shows the stock launcher for a moment, and on some TVs Aerial takes 5 s to return. Add it only if the owner accepts that. Built in for TCL `tcl_mt5879_cn` from firmware 2026100921 (two presses of Power after standby, #1839); if that TV gets a profile of its own, carry this over |
+| `"mstarPorts": ["HDMI", "HDMI2", "CVBS"]` | Older MStar sets by Skyworth / Coocaa (with `com.tianci.tv/.SkyLauncher`) that list no inputs or the wrong ones: the real ports, named as in `TvOsType.EnumInputSource` without `E_INPUT_SOURCE_` (`HDMI`, `HDMI2`, `CVBS`, `ATV`, `DTV`, `YPBPR`, `VGA`). Take them from the panel the remote's input key opens. Built in for Coocaa 5S21 (`sky638_5s21`, #2171) |
 
 1. List the inputs: `CONFIG --ez list_sources true`; after `data=` is JSON with `id`, `label`, `hw`, `firmwareLabel`, `xiaomiInput` and `shown`.
 2. Open each: `CONFIG --es open_source '<id>'`, ask the user which port on the TV it switched to (or none), then `adb shell input keyevent KEYCODE_HOME`.
@@ -84,7 +85,7 @@ These are fixed on the spot, with no new release. Aerial keeps each TV's correct
 
 - The TV does not wake with Home Guard on and must be unplugged: try `CONFIG --ez guard_off_in_standby true` (#371); set it back to `false` if it does not help.
 - Xiaomi loses ADB after standby: `CONFIG --ez keep_adb true`.
-- Wakes on the old launcher: look again after 60 s (low-memory Xiaomi TVs come back through a sync service in 30-60 s). Still the old launcher: send the `standby` line with report.sh.
+- Wakes on the old launcher: look again after 60 s (Xiaomi TVs whose firmware sets `low_ram` come back through a sync service in 30-60 s). Still the old launcher: send the `standby` line with report.sh.
 
 ### Restart (`reboot` fails)
 
