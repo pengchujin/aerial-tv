@@ -1167,7 +1167,6 @@ object SystemProbe {
     fun sources(context: Context): List<TvSource> = frameworkSources(context)
         .let { listed -> (listed + xiaomiSources(context, listed)).sortedWith(compareBy({ it.kind.ordinal }, { it.label })) }
         .ifEmpty { XgimiMstarSources.load(context) }
-        .ifEmpty { MstarSources.load(context) }
         .ifEmpty { HisenseSources.load(context) }
         .ifEmpty { VidaaSiloSources.load(context) }
         .ifEmpty { KonkaSources.load(context) }
@@ -1175,7 +1174,8 @@ object SystemProbe {
         .ifEmpty { tclSources(context) }
         .ifEmpty { whaleySources(context) }
         .ifEmpty { dangbeiHuanglongSources(context) }
-        .ifEmpty { skyworthSources(context) } + listOfNotNull(usbSource(context))
+        .ifEmpty { skyworthSources(context) }
+        .ifEmpty { MstarSources.load(context) } + listOfNotNull(usbSource(context))
 
     /**
      * The TV's own player for USB drives, offered as one more input: owners switch the TV on to

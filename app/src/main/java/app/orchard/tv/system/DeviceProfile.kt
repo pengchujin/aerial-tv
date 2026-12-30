@@ -74,10 +74,17 @@ class DeviceProfile(
      * Lite only.
      */
     val bootUnmute: Boolean = false,
+    /**
+     * The ports of an MStar set whose firmware names the wrong ones, as TvOsType.EnumInputSource
+     * without its prefix (MstarSources). Coocaa 5S21 (sky638_5s21, Android 5.1.1) lists a VGA port
+     * it does not have and never HDMI, with or without something plugged in (PR #2171, checked by
+     * its author against the TV's own input panel).
+     */
+    val mstarPorts: List<String> = emptyList(),
 ) {
     val isEmpty get() = hiddenHardware.isEmpty() && labels.isEmpty() && xiaomiSourceIds.isEmpty() &&
         xiaomiFallbackSourceIds.isEmpty() && !ignoresPictureBacklight && bootStockMs <= 0 &&
-        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys && !bootUnmute
+        !ignoresScreenBrightness && !filterHomeAlways && !neverFilterKeys && !bootUnmute && mstarPorts.isEmpty()
 
     /** The same fields `devices.json` uses, without the matching ones (models, devices, buildMajorBelow, buildAtLeast, incrementalAtLeast). */
     fun toJson(): JSONObject = JSONObject().apply {
@@ -91,6 +98,7 @@ class DeviceProfile(
         if (filterHomeAlways) put("filterHomeAlways", true)
         if (neverFilterKeys) put("neverFilterKeys", true)
         if (bootUnmute) put("bootUnmute", true)
+        if (mstarPorts.isNotEmpty()) put("mstarPorts", JSONArray(mstarPorts))
     }
 
     /** Where the profile in use came from, for the diagnostics. */
@@ -180,6 +188,7 @@ class DeviceProfile(
                 filterHomeAlways = o.optBoolean("filterHomeAlways", false),
                 neverFilterKeys = o.optBoolean("neverFilterKeys", false),
                 bootUnmute = o.optBoolean("bootUnmute", false),
+                mstarPorts = o.optJSONArray("mstarPorts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             )
         }
 

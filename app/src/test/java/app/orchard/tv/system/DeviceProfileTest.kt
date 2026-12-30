@@ -71,6 +71,16 @@ class DeviceProfileTest {
         assertNull(DeviceProfile.match(json, "tc8000_ay30a2", 0, 0, "tc8000_ay30a2", "2026101617"))
     }
 
+    /** "Coocaa Android TV" is many sets; only the 5S21 names its MStar ports wrongly (#2171). */
+    @Test fun mstarPortsOfTheCoocaa5s21() {
+        val ports = DeviceProfile.match(json, "Coocaa Android TV", 0, 0, "sky638_5s21")!!.mstarPorts
+        assertEquals(listOf("HDMI", "HDMI2", "CVBS", "ATV", "DTV"), ports)
+        assertNull(DeviceProfile.match(json, "Coocaa Android TV", 0, 0, "sky648_5s05"))
+        val p = DeviceProfile(mstarPorts = ports)
+        assertFalse(p.isEmpty)
+        assertEquals(ports, DeviceProfile.parse(JSONObject(p.toJson().toString())).mstarPorts)
+    }
+
     @Test fun jsonRoundTrips() {
         val p = DeviceProfile(setOf(8, 3), mapOf(6 to "HDMI 1"), mapOf(6 to 23), mapOf(7 to 25), true, bootStockMs = 1500)
         val back = DeviceProfile.parse(JSONObject(p.toJson().toString()))

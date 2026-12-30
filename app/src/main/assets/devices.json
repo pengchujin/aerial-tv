@@ -113,6 +113,12 @@
       "incrementalAtLeast": 2026100921,
       "note": "TCL / FFALCON MT5879, Android 11, firmware V8-T653T11-LF1V751: the first power key after standby is dropped as injected while Home Guard filters keys, so it took two presses; without the filter one wakes it (#1839, three reporters with the remote; #1893 #2042 #2065 the same firmware). 2025103118 has no such check. Later firmwares are taken to keep it.",
       "neverFilterKeys": true
+    },
+    {
+      "models": ["Coocaa Android TV"],
+      "devices": ["sky638_5s21"],
+      "note": "Coocaa 5S21 (50K2, 7626K2; MStar monet, Android 5.1.1): TvCommonManager.getSourceList never names HDMI and names a VGA port the TV does not have; these are the ports of the TV's own input panel (PR #2171, checked by its author on the TV).",
+      "mstarPorts": ["HDMI", "HDMI2", "CVBS", "ATV", "DTV"]
     }
   ]
 }
