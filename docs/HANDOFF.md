@@ -2,6 +2,26 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-30 巡检，未发布）
+
+- 全量巡检（327 issue、76 PR）：归类在 `local/triage/2026-12-30-full.md`，回复 `replies-2026-12-30.py`（23 条 issue、3 条 PR，`posted-2026-12-30.txt`）。关 9 个 issue：#2159 #2160（用户确认）、#2174（占用白名单包名，和原则冲突）、#2126（VIDAA 固件限制）、#744 #884 #1555（一两个月没回）、#2021 #2056（2.33 发布 12 天没有新反馈）。
+- **自己的改动**（都已推到 main；三处都是完整版才有的代码或 Lite 本来就对，Lite 不用改）：
+  - **#2178 第一次打开 Jellyfin 约 2 秒后被拉回**（d23cdbcf）：App 用 `FLAG_ACTIVITY_TASK_ON_HOME` 打开下一页时，安卓把原桌面的任务挪上来，Aerial 的任务被 `recent-task-trimmed` 清掉，守护当成「清空后台」把 Aerial 拉到 App 前面。现在先看前台是不是 App（`appStillInFront`），是就不动。
+  - **#2172 在 App 里关机，再开机没回第一排**（c88255c0，#2154 没改全）：海信等电视按电源键先回主页再熄屏。回主页 10 秒内熄屏的按「在 App 里关机」算（`offFromApp`）。代价：自己按主页键退出后 10 秒内关电视，也会回第一排。
+  - **#2167 keep_adb 自己关掉**（90a17236）：Aerial 首页已在前台 3 秒以上时，ADB 被关不算户主关的，照样写回。
+- **PR #2171**（lingion，酷开 5S21 信号源）：摘进 main（5ecd7c2b 保留作者），另加 fcf58c1b：只在有 `com.tianci.tv/.SkyLauncher` 时用、排在所有来源最后、端口清单改成 `devices.json` 的 `mstarPorts`、切换和打开放在一个后台线程。没要它的 workflow 文件和多出来的磁贴。PR 已关。
+- 没合：#2177（左右键跨行循环，和 #522 一样是交互改动）、#2179（首页时钟固定不动），等功能轮次，户主定。
+- 文档（a1f66220）：MFTP0 不再叫「低内存机型」（#2175）；VIDAA 改回属性的触发条件是打开海信自己的桌面，不是更新（#2126）；`mstarPorts` 写进 adapt.md；README 加 5S21、1AA49_V58FP；创维笔记加 1AA49_V58FP、3A233_P3F、5S21。**`site/` 改了，官网要等发版时 `deploy-site.sh` 才更新。**
+- **验证**：三个 release 包编译通过，签名 e089…，standard、guard 单测各 440 个、Lite 9 个全过，Lite lint 通过。
+  - 小米 MFTR0（同版本号 202 的测试包 + 同名 31.dm，`speed-profile / install-dm`）：#2178 用仿真 App（和 Jellyfin 同样的标志，再多开一个任务才触发清理）对比，2.38 两次都被拉回，新包两次都留在 App；移除 Aerial 的任务、露出原桌面时照样拉回。selftest 从设置 0.4 s 回 Aerial，信号源打开 7 个。照片屏保进出正常，进入时黑底 0.7 秒，装回 2.38 录的是 0.6 秒，不是这轮带来的。
+  - TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后才确定，compile speed）：两个 walleve 服务、守护、AerialDream 都在；selftest 从浏览器 0.4 s 回 Aerial，7 个信号源。航拍屏保进入没有黑帧，录屏在退出前就到时间了，退出只看了日志。
+  - 安卓 13 Google TV 模拟器：#2172、#2167 新旧包对比，确认改好；停在设置页时关 ADB 仍不写回。
+  - #2162 小米授权弹窗：MFTR0 安卓 14 上守护开着，弹窗马上盖在 Aerial 上，没复现。
+  - 两台 crash 里都没有 Aerial，测完户主的设置没变，仿真 App 已卸载。
+- **没在真机上验证的**：#2172 用遥控器电源键、#2167 在 ASTP0 上待机唤醒、#2178 用 Jellyfin 本身、5S21 上合入后的写法（作者测的是 PR 原来的写法）。待机和重启没测。
+- **等回复**：#2176 当贝 X9 Pro 重启后主页键出当贝桌面（要问题还在时的守护状态）；#2169 #2163 酷开（试「应用启动管理」）；#2166 乐视 Hi3751V560（要信号源面板的 activity）；#2162；#2132（报告人在做关守护对照）；#2170。
+- 两台现在装的是这一轮的测试包，版本号仍是 202 / 2.38。**下次发版 versionCode ≥ 203，Lite ≥ 61（这轮没改 Lite 的代码，可以不升）。**
+
 ## 现状（2026-12-28 2.38 发版）
 
 - **2.38（versionCode 202）+ Aerial Lite 1.58（60），2026-12-28 发布**（[v2.38](https://github.com/pengchujin/aerial-tv/releases/tag/v2.38)）：下面一节的全部改动。clean 编译，三个包签名 e089…6685，standard、guard 单测各 432 个、Lite 9 个全过，Lite lint 通过。
