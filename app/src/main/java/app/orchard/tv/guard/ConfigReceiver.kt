@@ -11,6 +11,7 @@ import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.DroidlogicTvControl
 import app.orchard.tv.system.HisenseSources
+import app.orchard.tv.system.MstarSources
 import app.orchard.tv.system.SystemProbe
 import app.orchard.tv.update.Updates
 import app.orchard.tv.ui.components.DiagLayers
@@ -96,10 +97,32 @@ class ConfigReceiver : BroadcastReceiver() {
         intent.getStringExtra("open_source")?.let { id ->
             val source = (SystemProbe.inputsToCheck(context) + SystemProbe.sources(context)).firstOrNull { it.id == id }
             resultData = if (source == null) "open_source: no input $id" else runCatching {
-                // Hisense's inputs switch by broadcast (HisenseSources.open), the rest by activity.
-                if (!HisenseSources.open(context, source.intent)) context.startActivity(source.intent)
-                "open_source: ${source.label} -> ${source.intent.component?.flattenToShortString() ?: source.intent.data}" +
-                    (source.xiaomiInput?.let { " input=$it" } ?: "")
+                // Hisense's inputs switch by broadcast (HisenseSources.open) and need nothing more
+                // (same as the real tile, MainActivity.open: no step-aside after it either) - the
+                // switch is a hardware mux, visible whichever app stays resumed. MStar's switches
+                // natively (MstarSources.open) but, on a no-vendor-page set, leaves Aerial's own
+                // window sitting over the port with nothing to replace it; MstarSources.open()
+                // consumes its own intent fully and never starts an Activity, so the tile's own code
+                // path (MainActivity.open) steps Aerial's window aside itself afterward. This debug
+                // command must do the same or the switch looks dead end-to-end even though the
+                // native register moved (confirmed 2026-12-29, Coocaa 5S21: ADB open_source left
+                // mResumedActivity on MainActivity with no error).
+                if (HisenseSources.open(context, source.intent)) {
+                    "open_source: ${source.label} -> native switch (broadcast)"
+                } else if (MstarSources.open(context, source.intent)) {
+                    HomeGuardService.allowStockLauncher(context, place = MstarSources.STOCK_LAUNCHER)
+                    val stepped = runCatching {
+                        context.startActivity(
+                            Intent().setComponent(MstarSources.STOCK_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.isSuccess
+                    "open_source: ${source.label} -> native switch" +
+                        (if (stepped) " (${MstarSources.STOCK_LAUNCHER.flattenToShortString()} brought to front)" else " (no stock launcher to step Aerial aside; still in front)")
+                } else {
+                    context.startActivity(source.intent)
+                    "open_source: ${source.label} -> ${source.intent.component?.flattenToShortString() ?: source.intent.data}" +
+                        (source.xiaomiInput?.let { " input=$it" } ?: "")
+                }
             }.getOrElse {
                 // As the tile does when nothing answers the passthrough intent: the TV's own picker
                 // (XGIMI DOHKO, Android 14: the tile switched, this said ActivityNotFoundException;
