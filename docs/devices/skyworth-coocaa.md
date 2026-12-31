@@ -77,6 +77,7 @@ root 后把 `/system/pcfg/<型号目录>/config/general_config.xml` 里的 `DEFA
 8R134_A7D（固件 `RP1A.200720.011` / `eng.www-da.20231205.132148`，Android 11，SELinux **permissive**）开机先出酷开桌面 3–6 秒。报告人查到原因：`services.jar` 在解析 HOME 之前按 `/system/ccos/etc/bootintent.xml` 选开机首页，其中 `modelhome` 一项在 `persist.service.model.pkg` / `persist.service.model.cls` 都非空时直接启动它们指向的组件；`com.tianci.system` 每次开机约 24 秒时把这两个属性清空。
 
 - 手动 `setprop` 这两个属性只管下一次开机。报告人的改法是 Aerial 每次开机后 30 秒用 `/system/bin/setprop` 写回（只在 bootintent.xml 有这一项时；enforcing 的固件写不进去），实测断电、重启都直接进 Aerial。
+- 8R723_A6FU（titanite，rtk2886，Android 13，#2181，报告人用的是别的分支 HaloTV）也一样：`/system/etc/bootintent.xml` 有 `modelhome`，写属性后只有下一次开机直达。另外 `persist.service.starthomepage` 要是 `1`，写成包名会让开机弹出信号源界面。
 - 没有合进 Aerial：要由 App 写固件的开机属性，卸载 Aerial 后下一次开机会指向不存在的组件，固件怎么处理没验证；`restore.sh` 也还不会清这两个属性。要不要做由户主决定。
 
 ## titanite 的 standard 任务：图层一直隐藏（8R734_A7HP，2026-10-30，户主实测）
