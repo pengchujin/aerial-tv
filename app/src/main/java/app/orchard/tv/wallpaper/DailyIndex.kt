@@ -32,6 +32,6 @@ internal fun writeDailyIndex(dailyDir: File, index: JSONArray, selectedId: Strin
 
     val text = index.toString()
     replaceDailyFile(file) { it.writeText(text) }
-    dailyDir.listFiles { f -> f.name.endsWith(".jpg") && f.name !in keep }?.forEach { it.delete() }
+    dailyDir.listFiles { f -> (f.name.endsWith(".jpg") && f.name !in keep) || f.name.endsWith(DAILY_PART) }?.forEach { it.delete() }
     return previous != text
 }

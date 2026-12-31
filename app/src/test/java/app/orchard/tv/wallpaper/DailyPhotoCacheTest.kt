@@ -4,18 +4,18 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import javax.imageio.ImageIO
+
+/** The markers of a whole JPEG around [text]; android.jar has no javax.imageio to make a real one with. */
+internal fun fakeJpeg(text: String): ByteArray =
+    byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte()) + text.padEnd(200, '.').toByteArray() +
+        byteArrayOf(0xff.toByte(), 0xd9.toByte())
 
 class DailyPhotoCacheTest {
     @get:Rule val temp = TemporaryFolder()
     private val file get() = File(temp.root, "20261223.jpg")
-    private val jpeg get() = ByteArrayOutputStream().also {
-        ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", it)
-    }.toByteArray()
+    private val jpeg get() = fakeJpeg("picture")
 
     @Test fun missingTextAndTruncatedJpegsAreDownloadedAgain() {
         val bytes = jpeg
@@ -28,6 +28,11 @@ class DailyPhotoCacheTest {
             assertArrayEquals(bytes, file.readBytes())
         }
         assertFalse(cacheDailyJpeg(file) { fail("complete photo should not be downloaded") })
+    }
+
+    @Test fun paddingAfterTheEndMarkerIsStillAWholePicture() {
+        file.writeBytes(jpeg + ByteArray(8))
+        assertTrue(isCompleteDailyJpeg(file))
     }
 
     @Test fun invalidResponseDoesNotPublishAFile() {

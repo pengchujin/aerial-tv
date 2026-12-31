@@ -13,8 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -27,9 +25,7 @@ class DailyIndexTest {
     private fun refresh(selected: String?, vararg days: String): JSONArray {
         val recent = JSONArray()
         for (day in days) {
-            val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB)
-            image.setRGB(0, 0, day.toInt())
-            ImageIO.write(image, "jpeg", photo(day))
+            photo(day).writeBytes(fakeJpeg(day))
             recent.put(JSONObject().put("date", day).put("title", "Title $day")
                 .put("caption", "Caption $day").put("start", day + "1600"))
         }
@@ -93,6 +89,12 @@ class DailyIndexTest {
 
         assertTrue(photo("20261101").delete())
         assertFalse(hasCompleteDailyPhotos(root, feed))
+    }
+
+    @Test fun leftoverOfAnInterruptedDownloadIsDeleted() {
+        File(root, "20261031.jpg$DAILY_PART").writeText("half")
+        refresh(null, "20261102", "20261101")
+        assertEquals(listOf("20261101.jpg", "20261102.jpg", "index.json"), root.list()!!.sorted())
     }
 
     @Test fun staleIndexCannotBreakANewRefresh() {

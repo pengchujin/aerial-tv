@@ -10,14 +10,23 @@ internal fun isCompleteDailyJpeg(file: File): Boolean = runCatching {
         if (input.length() < 6 || input.readUnsignedShort() != 0xffd8 || input.readUnsignedByte() != 0xff) {
             return@use false
         }
-        input.seek(input.length() - 2)
-        input.readUnsignedShort() == 0xffd9
+        // The end marker, or a few bytes before the end: a server may pad the file. A picture cut
+        // short cannot have it there, since picture data never holds FF D9.
+        val tail = ByteArray(minOf(input.length(), END_WITHIN).toInt())
+        input.seek(input.length() - tail.size)
+        input.readFully(tail)
+        (0 until tail.size - 1).any { tail[it] == 0xff.toByte() && tail[it + 1] == 0xd9.toByte() }
     }
 }.getOrDefault(false)
 
+private const val END_WITHIN = 64L
+
+/** What a write cut short leaves behind; the next one of the same file overwrites it, writeDailyIndex deletes the rest. */
+internal const val DAILY_PART = ".part"
+
 /** Publish only after a complete write, on the same filesystem as the destination. */
 internal fun replaceDailyFile(file: File, write: (File) -> Unit) {
-    val tmp = File.createTempFile(file.name, ".part", file.parentFile)
+    val tmp = File(file.path + DAILY_PART)
     try {
         write(tmp)
         if (!tmp.renameTo(file)) throw IOException("Could not replace ${file.name}")

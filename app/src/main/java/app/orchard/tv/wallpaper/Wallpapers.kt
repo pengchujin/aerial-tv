@@ -968,13 +968,15 @@ object Wallpapers {
                     val img = images.getJSONObject(i)
                     val date = img.getString("startdate")
                     val file = File(dailyDir, "$date.jpg")
-                    cacheDailyJpeg(file) { tmp ->
+                    val fetched = cacheDailyJpeg(file) { tmp ->
                         // url is the 1920×1080 picture; a UI drawn above 1080p gets the UHD one, and
                         // so does a portrait one, which shows only its middle, 1080 px tall in the small one.
                         val path = if (screenW > 1920 || screenH > 1080) img.getString("urlbase") + "_UHD.jpg" else img.getString("url")
                         val bytes = get("https://cn.bing.com" + path)
                         tmp.writeBytes(bytes)
                     }
+                    // A damaged one may have left a thumbnail of its upper half.
+                    if (fetched) synchronized(thumbs) { thumbs.remove("daily:$date") }
                     val copyright = img.optString("copyright")
                     val title = img.optString("title").ifBlank { copyright.substringBefore(" (").ifBlank { date } }
                     index.put(

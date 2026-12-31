@@ -250,7 +250,7 @@ object Wallpapers {
                 val img = images.getJSONObject(i)
                 val date = img.getString("startdate")
                 val file = File(dailyDir, "$date.jpg")
-                if (cacheDailyJpeg(file) { tmp ->
+                val fetched = cacheDailyJpeg(file) { tmp ->
                     val path = if (Ui.screenW > 1920) img.getString("urlbase") + "_UHD.jpg" else img.getString("url")
                     val c = open("https://cn.bing.com$path")
                     try {
@@ -259,7 +259,12 @@ object Wallpapers {
                     } finally {
                         c.disconnect()
                     }
-                }) added = true
+                }
+                if (fetched) {
+                    added = true
+                    // A damaged one may have left a thumbnail of its upper half.
+                    synchronized(thumbs) { thumbs.remove("daily:$date") }
+                }
                 val copyright = img.optString("copyright")
                 val title = img.optString("title").ifBlank { copyright.substringBefore(" (").ifBlank { date } }
                 index.put(JSONObject().put("date", date).put("title", title).put("caption", copyright).put("start", img.optString("fullstartdate")))
