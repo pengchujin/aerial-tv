@@ -2,6 +2,27 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2026-12-31 2.40 发版）
+
+- **2.40（versionCode 204）+ Aerial Lite 1.59（61），2026-12-31 发布**（[v2.40](https://github.com/pengchujin/aerial-tv/releases/tag/v2.40)，tag 在 8cd5ce30）：下面一节的全部改动。发布的就是在两台电视上测过的那三个包，下载回来 MD5 一致。定时任务里推送和发版那一步被 Claude Code 的 auto mode 拦下，户主当天同意后才发的。
+- 官网已部署：两个域名的 version.txt 是 v2.40，notes.json 第一条是 2.40，三个 APK 的 MD5 和 Release 一致，`/diag/` 的两个诊断包还在。
+- #2182 贴了发布链接，留着等确认；PR #2186、#2183 贴了链接后关闭（`local/triage/release-2.40-posts.py`）。
+- 两台现在装的都是正式包 2.40（204）。**下次发版 versionCode ≥ 205，Lite ≥ 62。**
+
+## 现状（2026-12-31 巡检，已随 2.40 发布）
+
+- 全量巡检（322 issue、77 PR）：归类在 `local/triage/2026-12-31-full.md`，回复 `replies-2026-12-31.py`（7 条，`posted-2026-12-31.txt`）。关 2 个：#2178（用户用 Jellyfin 确认 2.39 修好）、#2181（装的是 HaloTV 分支）。
+- **PR #2186（nikatose，#2182 每日一图坏图不重下）**：摘进来保留作者（b6d4a2a3、9074c716），另加 92d58e8b：测试原来用 `javax.imageio`，安卓单测编译不过，换成手写字节；临时文件用固定的 `.part` 名字，留下的在 `writeDailyIndex` 里清掉；结束标记在最后 64 字节内就算完整（必应 7 个市场 112 张实际都正好以 FFD9 结尾）；重下后去掉旧缩略图。完整版和 Lite 共用 `DailyPhotoCache.kt`。
+- **PR #2183（KirillSemichev，天气城市名按电视语言）**：摘进来保留作者（0550cae0、918862a7），没有改动。
+- 文档：README 加康佳 V563（#2180）；`tcl-ak30a5.md` 写明 `enabled=0` 是默认启用（#2185）；VIDAA「系统内置」屏保按返回没反应（#2184）；创维 8R723_A6FU 开机（#2181）。
+- **验证**（除注明外，都是正式包本身）：clean 编译，签名 e089…6685，standard、guard 单测各 446 个、Lite 9 个全过，Lite lint 通过。
+  - 安卓 9 模拟器（同一份代码、改版本号之前的包）：每日一图一张截成 2 KB、一张换成文本，2.39 和 Lite 1.58 重启后都还是坏的，新包都重新下好，留下的 `.part` 也清掉了。电视语言设成俄语，完整版输入 Batumi、Батуми 都得到「Батуми」，「东京」退回中文能查到；Lite 用正式包测，结果一样。
+  - 小米 MFTR0（31.dm，`speed-profile / install-dm`）：selftest 从设置 0.3 s 回 Aerial，7 个信号源截图都对；照片屏保进出正常，进入时黑底约 0.6 秒（之前就有）；`tv-power cycle` 待机唤醒后回到 Aerial，ADB 还在；8 张每日一图缩略图都正常。
+  - TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」后才确定，compile speed）：两个 walleve 服务、守护、AerialDream 都在；selftest 从浏览器 0.3 s 回 Aerial，7 个信号源截图都对；航拍屏保进出没有黑帧；待机唤醒后回到 Aerial；8 张缩略图都正常。
+  - 两台 crash 里都没有 Aerial，设置前后对比只有版本号变了。小米亮屏 8 分钟，TCL 6 分钟，测完都已待机。
+- **没验证的**：Lite 没有在真机上测；两台电视上原来没有坏图，坏图恢复只在模拟器上测过；冷重启没测。
+- **等回复**：#2184（海信 E7K，要它自己屏保的入口）、#2180（康佳 V563 开守护时云视听小电视遥控失灵，请他对照 `neverFilterKeys`）、#2185（ak30a5 升级后主页键出选择框）、#2167（再观察几天）。
+
 ## 现状（2026-12-30 2.39 发版）
 
 - **2.39（versionCode 203），2026-12-30 发布**（[v2.39](https://github.com/pengchujin/aerial-tv/releases/tag/v2.39)）：下面一节的全部改动。clean 编译，签名 e089…6685，standard、guard 单测各 440 个、Lite 9 个全过，Lite lint 通过。Aerial Lite 没改代码，Release 里附的是 2.38 那份 1.58（60），一个字节没变。
@@ -1207,7 +1228,7 @@ adb -s $XIAOMI_TV:5555 shell "dumpsys package dexopt | grep -A2 'app.orchard.tv\
    gh release create vX.Y /tmp/aerial-standard.apk /tmp/aerial-guard.apk /tmp/aerial-lite.apk --title "Aerial X.Y" --notes "..."
    ```
    1.59 起附上 Lite：`./gradlew :lite:assembleRelease`（不要带 `-Pnohome`）后 `cp lite/build/outputs/apk/release/lite-release.apk /tmp/aerial-lite.apk`。Lite 的 versionCode 独立，改了 Lite 才加 1。
-4. 运行 `tools/deploy-site.sh`（在 main 上、`tools/` 已提交）。国内访问 GitHub 慢或打不开，所以官网自己放一份最新 Release 的 APK 和安装脚本：脚本把 Release 的两个 APK 下载到 `site/download/`，把 `tools/get.sh` 复制成 `site/install.sh`，把 `install.sh`、`restore.sh`、`tcast-push.py` 复制到 `site/tools/`，再部署官网；图标库的图从 `local/dangbei-icons/icons` 生成到 `site/icons/`，没有 `local/` 时脚本拒绝部署。这些副本不进版本库（见 `.gitignore`）。**每次发版都要跑一次**，否则官网上的 APK 还是旧版。`get.sh`、`install.sh` 先从官网下载，失败再从 GitHub 下载。
+4. 运行 `tools/deploy-site.sh`（在 main 上、`tools/` 已提交）。在 worktree 里部署时，先把主目录的 `site/diag/` 复制过来（不进版本库），否则官网上的诊断包会被删掉。国内访问 GitHub 慢或打不开，所以官网自己放一份最新 Release 的 APK 和安装脚本：脚本把 Release 的两个 APK 下载到 `site/download/`，把 `tools/get.sh` 复制成 `site/install.sh`，把 `install.sh`、`restore.sh`、`tcast-push.py` 复制到 `site/tools/`，再部署官网；图标库的图从 `local/dangbei-icons/icons` 生成到 `site/icons/`，没有 `local/` 时脚本拒绝部署。这些副本不进版本库（见 `.gitignore`）。**每次发版都要跑一次**，否则官网上的 APK 还是旧版。`get.sh`、`install.sh` 先从官网下载，失败再从 GitHub 下载。
 5. 官网 `site/` 有中文（`index.html`）和英文（`en/index.html`）两页，共用 `style.css` 和 `app.js`（页面里的 `window.T` 放各自的文案和 Agent 提示词）。页面开头的小脚本按浏览器语言跳转，用户点过语言切换后以用户的选择为准（`localStorage` 的 `aerial-lang`）。改文案时两页都要改，README 也一样（`README.md` 中文、`README.en.md` 英文）。改了 `style.css` 或 `app.js` 要把页面里引用的 `?v=` 加 1。官网是 Cloudflare Worker 静态资源（配置见 `wrangler.jsonc`），绑定在 https://aerial.qust.me 和 https://tv.qust.me。改完官网也用 `tools/deploy-site.sh` 部署（直接 `npx wrangler@4 deploy` 会把官网上的 APK 和脚本删掉）。`site/_headers` 让图片在浏览器里缓存 7 天，所以替换截图时要把 `index.html` 里图片地址的 `?v=` 加 1，否则用户看到的还是旧图。`site/_redirects` 把旧地址 `/download/standard`、`/download/guard` 跳转到 `site/download/` 里的 APK。`site/agent.md`（中文）和 `site/en/agent.md`（英文）是给 Agent 看的安装说明，官网和 README 的 Agent 提示词只让 Agent 去读它；里面的 Windows 逐条步骤照抄了 `tools/install.sh` 和 `tools/restore.sh`，改这两个脚本时要一起改。
 
 ## 调试技巧
