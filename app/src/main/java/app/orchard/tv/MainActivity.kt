@@ -820,7 +820,19 @@ class MainActivity : ComponentActivity() {
         // A parent who left Kids mode has walked away.
         Restricted.rearm()
         if (Wallpapers.screensaver == ScreensaverMode.System) {
-            if (asked && !SystemScreensaver.startFirmware(this)) DiagLog.i("no system screensaver to start")
+            if (!asked) return
+            if (!firmwareSaverFails && SystemScreensaver.startFirmware(this)) {
+                // Only a dream can fail to show without a word; Xiaomi's is an app that opens.
+                if (!SystemScreensaver.firmwareIsApp(this)) {
+                    firmwareSaverAsked = true
+                    dreamAskedAt = SystemClock.uptimeMillis()
+                }
+                return
+            }
+            // Nothing of the TV's own to show: Back did nothing at all there (Hisense E7K, MT9653,
+            // Android 11, issue #2184: the dream set is Google's clock, and none ever comes up).
+            DiagLog.i("no system screensaver to start; Aerial's clock instead")
+            showOwnScreensaver()
             return
         }
         // Standby instead of a screensaver (issue #1436), on the timer only: Back must not put the
@@ -840,12 +852,24 @@ class MainActivity : ComponentActivity() {
             LiveFilm.onHome?.letDecoderGo()
             if (SystemScreensaver.startDream(this)) {
                 DiagLog.i("screensaver starts as the system's dream")
+                firmwareSaverAsked = false
                 dreamAskedAt = SystemClock.uptimeMillis()
                 SystemScreensaver.noteDreamAsked()
                 return
             }
             LiveFilm.onHome?.goOn()
         }
+        showOwnScreensaver()
+    }
+
+    /** "System" chosen and Back started the firmware's screensaver, which dreamCheck looks after. */
+    private var firmwareSaverAsked = false
+
+    /** It did not show: for the rest of the process Back shows Aerial's clock. */
+    private var firmwareSaverFails = false
+
+    /** Home's own screensaver; with "System" chosen, the clock. */
+    private fun showOwnScreensaver() {
         DiagLog.i("screensaver starts (${Wallpapers.screensaver})")
         vm.screensaverVisible = true
         SelfCompile.onScreensaver { vm.screensaverVisible }
@@ -872,6 +896,13 @@ class MainActivity : ComponentActivity() {
         // Shown: whether it came in time is for its first frame to say (dreamShowedAfter).
         if (!vm.resumed || !hasWindowFocus()) return@Runnable
         SystemScreensaver.forgetDreamAsked()
+        if (firmwareSaverAsked) {
+            firmwareSaverAsked = false
+            firmwareSaverFails = true
+            DiagLog.i("the system's screensaver did not show; Aerial's clock instead")
+            showOwnScreensaver()
+            return@Runnable
+        }
         noteDreamFails(this)
         DiagLog.i("the system's dream did not show; Aerial's own screensaver instead")
         LiveFilm.onHome?.goOn()

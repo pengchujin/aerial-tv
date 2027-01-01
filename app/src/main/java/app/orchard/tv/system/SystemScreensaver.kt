@@ -3,6 +3,7 @@ package app.orchard.tv.system
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -57,6 +58,15 @@ object SystemScreensaver {
     fun firmwareDream(context: Context): String? =
         runCatching { Settings.Secure.getString(context.contentResolver, DEFAULT_COMPONENT) }.getOrNull()
             ?.takeIf { it.isNotBlank() && !it.startsWith(context.packageName + "/") }
+
+    /** Xiaomi's own app is the firmware's screensaver here, not a dream. */
+    fun firmwareIsApp(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(XIAOMI, 0) }.isSuccess
+
+    /** The dream set for the TV belongs to an app it does not have: started, nothing shows. */
+    private fun firmwareDreamMissing(context: Context): Boolean {
+        val set = ComponentName.unflattenFromString(component(context).split(',').first()) ?: return false
+        return runCatching { context.packageManager.getServiceInfo(set, 0) }.exceptionOrNull() is PackageManager.NameNotFoundException
+    }
 
     /**
      * After how long the firmware starts its own screensaver, for "System" chosen: Xiaomi's own
@@ -140,6 +150,7 @@ object SystemScreensaver {
             if (runCatching { context.startActivity(saver) }.isSuccess) return true
             Log.w(TAG, "could not open Xiaomi's screensaver")
         }
+        if (firmwareDreamMissing(context)) return false
         return startDream(context)
     }
 }
