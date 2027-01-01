@@ -25,6 +25,7 @@ import app.orchard.tv.settings.Restricted
 import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.SystemProbe
+import app.orchard.tv.system.SystemScreensaver
 
 /**
  * Kids and Elders mode while the TV is on, wherever it is (Restricted): counts the time spent in
@@ -71,11 +72,17 @@ object KidsWatch {
     private const val LOCKED_LOOK_USAGE_MS = 1_500L
     private const val LOCKED_LOOK_STEP_MS = 300L
 
+    /** How much sooner than Home's own pause the next window may be heard of. */
+    private const val WINDOW_BEFORE_PAUSE_MS = 2_000L
+
     /** Aerial's Home is resumed (MainActivity): time there is not counted. */
     var homeInFront = false
         set(value) {
             if (field && !value) homeLeftAt = SystemClock.uptimeMillis()
-            if (!field && value) homeBackAt = SystemClock.uptimeMillis()
+            if (!field && value) {
+                homeBackAt = SystemClock.uptimeMillis()
+                saverByUsage = false
+            }
             field = value
             // Out to an app or back: look now rather than up to a tick later.
             if (app != null) handler.post { tick() }
@@ -94,6 +101,47 @@ object KidsWatch {
         }
     }
 
+    /**
+     * The TV's own screensaver, which the mode leaves alone as it does Aerial's: nobody is watching.
+     * Locked, it was taken for an app and sent back within a second, however it had started
+     * (MiTV-MFFU0, "System" chosen as the screensaver, issue #2195, the reporter's logs). Xiaomi's is
+     * an activity, seen by its window or usage stats; a dream says so itself ([dreaming]).
+     */
+    private val dreams = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            dreamingSince = if (intent.action == Intent.ACTION_DREAMING_STARTED) SystemClock.uptimeMillis() else null
+            handler.post { tick() }
+        }
+    }
+    private var dreamingSince: Long? = null
+
+    /** A dream is on and no activity has come up since: one that does is what is in front. */
+    private val dreaming: Boolean
+        get() = dreamingSince?.let { since ->
+            val front = HomeGuardService.frontWindowSince(since)
+            front == null || SystemScreensaver.isSaverPage(front.first, front.second)
+        } ?: false
+
+    /** Usage stats last named the TV's own screensaver in front. */
+    private var saverByUsage = false
+
+    /** Known from usage stats alone, the screensaver is looked at again each tick: an app may follow it. */
+    private fun checkSaverByUsage(ctx: Context) = askUsage(ctx) { used ->
+        if (!saverByUsage || used != null && SystemScreensaver.isSaverPage(used.first, used.second)) return@askUsage
+        // Nothing in the last minute (frontByUsage): nothing has come up since.
+        if (used == null) return@askUsage
+        saverByUsage = false
+        tick()
+    }
+
+    private fun firmwareSaverInFront(): Boolean {
+        if (homeInFront) return false
+        if (dreaming) return true
+        // Its window may be heard of a little before Home's pause is, but not before Home was back.
+        val since = maxOf(homeLeftAt - WINDOW_BEFORE_PAUSE_MS, homeBackAt)
+        return HomeGuardService.frontWindowSince(since)?.let { SystemScreensaver.isSaverPage(it.first, it.second) } ?: saverByUsage
+    }
+
     private val loop = Runnable { tickAndPlan() }
 
     fun start(context: Context) {
@@ -102,6 +150,8 @@ object KidsWatch {
             AerialSettings.init(context)
             Restricted.init(context)
             Receivers.register(app!!, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+            val dreamFilter = IntentFilter(Intent.ACTION_DREAMING_STARTED).apply { addAction(Intent.ACTION_DREAMING_STOPPED) }
+            Receivers.register(app!!, dreams, dreamFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         poke()
     }
@@ -132,7 +182,8 @@ object KidsWatch {
         val since = if (lastTickAt == 0L) 0L else (at - lastTickAt).coerceAtLeast(0L)
         lastTickAt = at
         val interactive = ctx.getSystemService<PowerManager>()?.isInteractive != false
-        val watching = Restricted.active && interactive && !homeInFront && !AerialDream.showing
+        val resting = AerialDream.showing || firmwareSaverInFront()
+        val watching = Restricted.active && interactive && !homeInFront && !resting
         if (watching && Restricted.lock != null && castInFront()) {
             // Casting while locked is not the child's time: it neither uses it up nor rests from it.
             idleMs = 0
@@ -149,10 +200,11 @@ object KidsWatch {
         val lock = Restricted.lockNow(now)
         if (lock != Restricted.lock) DiagLog.i("kids: ${lockName(lock)}${if (lock == null) unlockedBy(now) else ""}")
         Restricted.lock = lock
-        if (lock != null && interactive && !homeInFront) lockedOutsideHome(ctx, "locked (${lockName(lock)})")
+        if (lock != null && interactive && !homeInFront && !resting) lockedOutsideHome(ctx, "locked (${lockName(lock)})")
 
         if (watching && lock == null) warnIfDue(ctx, now) else if (lock != null) warnedStep = 0
         if (watching && watchesUsage()) keepAwayByUsage(ctx)
+        if (saverByUsage && !homeInFront) checkSaverByUsage(ctx)
     }
 
     private fun castInFront(): Boolean = HomeGuardService.frontWindowSince(homeLeftAt)?.let { CastPages.isPage(it.first, it.second) } ?: castByUsage
@@ -176,7 +228,8 @@ object KidsWatch {
         // Something else is known to be in front; usage stats may already have a casting page over it.
         val known = front != null && front.first != ctx.packageName && !CastPages.isReceiver(front.first)
         val usage = HomeGuardService.usageStatsAllowed(ctx)
-        val look = if (HomeGuardService.isRunning) LOCKED_LOOK_MS else if (usage) LOCKED_LOOK_USAGE_MS else 0L
+        val saverAsked = SystemClock.uptimeMillis() - SystemScreensaver.firmwareAskedAt < LOCKED_LOOK_MS
+        val look = if (HomeGuardService.isRunning || saverAsked) LOCKED_LOOK_MS else if (usage) LOCKED_LOOK_USAGE_MS else 0L
         val waiting = !known && SystemClock.uptimeMillis() - homeLeftAt < look
         if (!usage) {
             if (waiting) handler.postDelayed(lookAgain, LOCKED_LOOK_STEP_MS) else bringBack(ctx, why)
@@ -185,9 +238,11 @@ object KidsWatch {
         askUsage(ctx) { used ->
             if (homeInFront || Restricted.lock == null) return@askUsage
             castByUsage = used != null && CastPages.isPage(used.first, used.second)
+            saverByUsage = used != null && SystemScreensaver.isSaverPage(used.first, used.second)
             when {
-                castByUsage -> Unit
-                waiting && (used == null || used.first == ctx.packageName || CastPages.isReceiver(used.first)) ->
+                castByUsage || saverByUsage || dreaming -> Unit
+                waiting && (used == null || used.first == ctx.packageName || CastPages.isReceiver(used.first) ||
+                    SystemScreensaver.isDreamStarter(used.first, used.second)) ->
                     handler.postDelayed(lookAgain, LOCKED_LOOK_STEP_MS)
                 else -> bringBack(ctx, why)
             }
@@ -245,7 +300,7 @@ object KidsWatch {
      */
     fun keepsAway(ctx: Context, pkg: String, cls: String?): Boolean {
         if (!Restricted.active || pkg == ctx.packageName) return false
-        if (CastPages.isPage(pkg, cls)) return false
+        if (CastPages.isPage(pkg, cls) || SystemScreensaver.isSaverPage(pkg, cls)) return false
         if (Restricted.lock == null && (!Restricted.blockOthers || pkg in Restricted.allowedPackages)) return false
         if (Restricted.lock == null && bootStockHold(ctx, pkg)) return false
         if (pkg == keyboard(ctx)) return false
@@ -293,6 +348,7 @@ object KidsWatch {
         askUsage(appCtx) { front ->
             if (front == null || !watchesUsage()) return@askUsage
             castByUsage = CastPages.isPage(front.first, front.second)
+            saverByUsage = SystemScreensaver.isSaverPage(front.first, front.second)
             if (!keepsAway(appCtx, front.first, front.second)) return@askUsage
             noteKeptAway(appCtx, front.first)
             bringBack(appCtx, "${front.first} in front (usage stats)")

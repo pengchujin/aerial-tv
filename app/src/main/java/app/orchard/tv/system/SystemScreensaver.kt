@@ -20,8 +20,28 @@ object SystemScreensaver {
     /** Xiaomi's screensaver, which HyperOS starts by its own timer (screen_saver_timeout), not as a dream. */
     const val XIAOMI = "com.xiaomi.mitv.hyper.screensaver"
 
+    /** The page a system dream runs in since Android 11, in the package of the dream's own app. */
+    private const val DREAM_ACTIVITY = "android.service.dreams.DreamActivity"
+
+    /**
+     * Whether an activity in front is the TV's own screensaver: Xiaomi's (its MainActivity is the
+     * screensaver itself, see [startFirmware]), or the page a system dream runs in.
+     */
+    fun isSaverPage(pkg: String?, cls: String?): Boolean =
+        pkg != null && cls != null && (pkg == XIAOMI && cls == "$XIAOMI.MainActivity" || cls == DREAM_ACTIVITY)
+
+    /** Whether it is the page that only starts the dream and closes at once. */
+    fun isDreamStarter(pkg: String?, cls: String?): Boolean =
+        pkg == SYSTEM_UI && cls == DREAM_STARTER
+
+    /** When Back last started the firmware's own screensaver (uptime). */
+    @Volatile var firmwareAskedAt = Long.MIN_VALUE / 2
+        private set
+
     /** Android's dream that starts on demand (what "Start now" in Android's settings opens). */
-    private val SOMNAMBULATOR = ComponentName("com.android.systemui", "com.android.systemui.Somnambulator")
+    private const val SYSTEM_UI = "com.android.systemui"
+    private const val DREAM_STARTER = "com.android.systemui.Somnambulator"
+    private val SOMNAMBULATOR = ComponentName(SYSTEM_UI, DREAM_STARTER)
 
     private fun dreamsOn(context: Context) =
         runCatching { Settings.Secure.getInt(context.contentResolver, "screensaver_enabled", 0) == 1 }.getOrDefault(false)
@@ -106,6 +126,7 @@ object SystemScreensaver {
      * is installed, else the dream. False where neither can be started.
      */
     fun startFirmware(context: Context): Boolean {
+        firmwareAskedAt = SystemClock.uptimeMillis()
         val pm = context.packageManager
         val xiaomi = runCatching { pm.getPackageInfo(XIAOMI, 0) }.isSuccess
         if (xiaomi) {
