@@ -90,6 +90,7 @@ import app.orchard.tv.system.DroidlogicTvControl
 import app.orchard.tv.system.HisiliconTpvSources
 import app.orchard.tv.system.MstarSources
 import app.orchard.tv.wallpaper.AerialFormats
+import app.orchard.tv.wallpaper.HdrStills
 import app.orchard.tv.wallpaper.ScreensaverMode
 import app.orchard.tv.system.SystemScreensaver
 import app.orchard.tv.system.WhaleyBoot
@@ -873,6 +874,7 @@ class MainActivity : ComponentActivity() {
     /** Home's own screensaver; with "System" chosen, the clock. */
     private fun showOwnScreensaver() {
         DiagLog.i("screensaver starts (${Wallpapers.screensaver})")
+        HdrStills.homeSaver = true
         vm.screensaverVisible = true
         SelfCompile.onScreensaver { vm.screensaverVisible }
         // Holding the screen on keeps the firmware's screensaver from starting over ours. After a
@@ -1006,6 +1008,7 @@ class MainActivity : ComponentActivity() {
 
     private fun hideScreensaver() {
         if (vm.screensaverVisible) DiagLog.i("screensaver ends")
+        HdrStills.homeSaver = false
         vm.screensaverVisible = false
         idleHandler.removeCallbacks(releaseScreen)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

@@ -841,7 +841,8 @@ internal fun fileFramesJam(context: android.content.Context): Boolean {
 internal fun filmGlassReport(context: android.content.Context): String {
     FilmFrames.load(context)
     return "copy=${pixelCopy ?: "untried"} copy_slow=$copySlow copy_crashed=${FilmFrames.copyCrashed} tcl_extractor=${FilmFrames.tclExtractor(context)} " +
-        "file_stuck=${FileFramesStuck.now(context)} in_app_only=${FilmFrames.inAppOnly} glassless=${Wallpapers.filmGlassless}"
+        "file_stuck=${FileFramesStuck.now(context)} in_app_only=${FilmFrames.inAppOnly} glassless=${Wallpapers.filmGlassless} " +
+        app.orchard.tv.wallpaper.FilmKeyFrame.diagnosticState()
 }
 
 /**
@@ -1275,7 +1276,7 @@ internal class FrameReader(private val context: android.content.Context) {
  * (AerialStream.keyFrame, FilmKeyFrame), with its own moment; null on failure, said in the log.
  */
 internal suspend fun keyFrameDecodedInApp(context: android.content.Context, id: String, atMs: Long, w: Int, h: Int, quiet: Boolean = false, soon: Boolean = false): app.orchard.tv.wallpaper.FilmKeyFrame.Frame? {
-    if (app.orchard.tv.wallpaper.FilmKeyFrame.paused) return null
+    if (app.orchard.tv.wallpaper.FilmKeyFrame.paused || app.orchard.tv.wallpaper.HdrStills.shut(context)) return null
     val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {

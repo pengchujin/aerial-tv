@@ -101,6 +101,9 @@ object SystemScreensaver {
 
     fun forgetDreamAsked() { dreamAskedAt = -1L }
 
+    /** Aerial's dream was asked for a moment ago and has not shown its first frame yet. */
+    val dreamComing: Boolean get() = dreamAskedAt.let { it >= 0 && SystemClock.elapsedRealtime() - it < DREAM_ANSWER_MS }
+
     fun noteHomeHidden() {
         val asked = dreamAskedAt
         if (asked >= 0 && homeHiddenAt < 0 && SystemClock.elapsedRealtime() - asked < DREAM_ANSWER_MS) homeHiddenAt = SystemClock.elapsedRealtime()

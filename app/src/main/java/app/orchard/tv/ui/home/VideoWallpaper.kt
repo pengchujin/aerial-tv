@@ -481,6 +481,7 @@ private const val SHAPE_SLACK = 0.02f
  * no software decoder, a green frame).
  */
 internal suspend fun keyFrameOfVideo(context: android.content.Context, id: String, atMs: Long, w: Int, h: Int): Pair<Bitmap, Long>? {
+    if (app.orchard.tv.wallpaper.HdrStills.shut(context)) return null
     val film = withContext(Dispatchers.IO) { ScreensaverVideos.all(context).firstOrNull { it.id == id } } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {

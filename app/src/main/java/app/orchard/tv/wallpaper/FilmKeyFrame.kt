@@ -230,6 +230,14 @@ internal object FilmKeyFrame {
         }.getOrNull()
     }
 
+    /** Whether the TV lists a decoder whose name starts with [prefix]. */
+    fun lists(prefix: String): Boolean = installedCodecs?.keys?.any { it.startsWith(prefix) } == true
+
+    /** For the diagnostics: what decodes key frames here. None, and every still stays an old one. */
+    fun diagnosticState(): String = "key frame decoders " + listOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265).joinToString(" ") { mime ->
+        "${mime.substringAfter('/')}=${softwareDecoders(mime, installedCodecs).joinToString(",").ifEmpty { "none" }}"
+    } + if (paused) " (paused)" else ""
+
     /**
      * The software decoders to try for [mime], in order: the known names in [DECODERS] the TV
      * lists, then any other platform software decoder it lists for that type (the AOSP ones are
