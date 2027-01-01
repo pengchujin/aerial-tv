@@ -2858,6 +2858,13 @@ class HomeGuardService : AccessibilityService() {
             return
         }
         broughtBackAt = SystemClock.uptimeMillis()
+        // Every way back comes through here, and most said why only in logcat: a LeTV X4-55M (eUI,
+        // Android 6, issue #2187) came back over an input 2 s after "leaving it", with logcat gone
+        // by the time anyone looked.
+        // Seen by CLOSE_SYSTEM_DIALOGS only: newer TVs send none, and a filtered key has its own line.
+        val homeAgo = broughtBackAt - homePressedAt
+        DiagLog.i("guard: starting Aerial's Home over ${lastWindow?.let { "${it.first}/${it.second}" } ?: "an unknown front"}, " +
+            if (homeAgo in 0..60_000) "Home pressed $homeAgo ms ago" else "no Home press seen")
         runCatching {
             val intent = MainActivity.bringBackIntent(this).putExtra(MainActivity.EXTRA_WOKE, woke)
                 .putExtra(MainActivity.EXTRA_REOPEN_BOOT, reopenBoot)
