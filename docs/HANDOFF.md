@@ -2,10 +2,16 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2027-01-01 巡检；2.41 已编好、测过，还没有发布）
+## 现状（2027-01-01 2.41 发版）
 
-- **2.41（versionCode 205）没有发**：条件都满足，`gh release create` 那一步被 Claude Code 的 auto mode 拦下，等户主同意。包在 `local/triage/2027-01-01/release-2.41/`（三个 APK、`notes.md`、`commit.txt`），就是两台电视上装着的那几个。tag 要打在 **46ea84ca**（`2.41 (205)`），不是 main 的最新提交：之后的 5336cde2（Cultraview 信号源）不在这个包里。Lite 附 2.40 那份 1.59（61）。
-- 发布以后：跑 `tools/deploy-site.sh`（worktree 里先复制主目录的 `site/diag/`），给 #2195 #2199 #2200 #2184 #2187 贴链接。#2197 #2166 要等再下一版。
+- **2.41（versionCode 205），2027-01-01 发布**（[v2.41](https://github.com/pengchujin/aerial-tv/releases/tag/v2.41)，tag 在 46ea84ca）：下面一节的改动，**不含** 5336cde2（Cultraview 信号源 #2197 #2166，等下一版）。发布的就是在两台电视上测过的那几个包，下载回来 MD5 一致。Lite 没变，附的是 1.59（61）。早上定时任务里发版那一步被 auto mode 拦下，户主当天同意后才发的。
+- 官网已部署：两个域名的 version.txt 是 v2.41，notes.json 第一条是 2.41，三个 APK 的 MD5 和 Release 一致，`/diag/` 的两个诊断包还在。
+- #2195 #2199 #2200 #2184 #2187 贴了发布链接（`local/triage/release-2.41-posts.py`），留着等确认。
+- #2199 的粉屏：录像 2.99 秒处有一帧整屏粉色、带山的图，紧接着黑、闪回桌面、再进 Dream。推测是启动系统 Dream 的页面（Somnambulator）带出来的，没有证实；2.41 在图片壁纸 + 照片屏保时不再走这一步。
+- 当天新开、还没处理：#2202（华为智慧屏 THAL-570）、#2203（红米 86 待机唤醒先出原桌面）。
+
+## 现状（2027-01-01 巡检，已随 2.41 发布）
+
 - **下次编译 versionCode ≥ 206，Lite ≥ 62**（Lite 的 `SystemIntents.kt` 改过，还没加版本号）。
 - 全量巡检（335 issue、75 PR，没有新 PR）：归类在 `local/triage/2027-01-01-full.md`，回复 `replies-2027-01-01.py`（19 条，`posted-2027-01-01.txt`）。关 6 个：#2182（用户确认）、#2190 #2196（固件限制）、#2191（并到 #2194）、#2198（实测记录）、#2201（安装其他 App，和原则冲突）。
 - **改动**：
