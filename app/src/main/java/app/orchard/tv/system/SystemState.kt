@@ -932,6 +932,19 @@ object SystemProbe {
         if (runCatching { pm.resolveActivity(dangbei, 0) }.getOrNull()?.activityInfo?.exported == true &&
             runCatching { context.startActivity(dangbei) }.isSuccess
         ) return true
+        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, HiSilicon
+        // huanglong, Android 15, issue #1910: the reporter found it in the activity history, and
+        // the player's action below did nothing there). Opened by component, only an exported one.
+        // Before LeTV's: that TV and a LeTV one (Hi3751V560, Android 12, issue #2166) are Cultraview
+        // boards with LeTV's launcher on them, and their logs end at LeTV's step with nothing shown
+        // (issue #2197; the reporter opens this page from a launcher of activities). Not tried there.
+        val cultraviewList = Intent(Intent.ACTION_MAIN).setComponent(CULTRAVIEW_SOURCE_LIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { pm.getActivityInfo(CULTRAVIEW_SOURCE_LIST, 0) }.getOrNull()?.exported == true &&
+            runCatching { context.startActivity(cultraviewList) }.onFailure { DiagLog.i("input picker: Cultraview's source list: $it") }.isSuccess
+        ) {
+            DiagLog.i("input picker: Cultraview's source list")
+            return true
+        }
         // LeTV eUI (X3-55, MStar, Android 5.0.1) has no tv_input service at all; its signal source
         // app switches to the input last used, and takes no port (issues #818 #998: both reporters
         // opened it with adb, sourceId ignored). The remote's input key picks another from there.
@@ -944,7 +957,10 @@ object SystemProbe {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (runCatching { pm.getActivityInfo(LETV_SOURCES, 0) }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(letv) }.isSuccess
-        ) return true
+        ) {
+            DiagLog.i("input picker: LeTV's signal source app")
+            return true
+        }
         // Sharp's Foxconn-built MStar firmware (CVTM648, Android 6) lists no inputs either; its own
         // source panel, the one the remote's input key shows, picks one and switches through
         // MStar's player (issue #1048, the reporter opened it with adb). Only where it is exported.
@@ -992,13 +1008,6 @@ object SystemProbe {
                 .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_TV_INPUT))
             if (runCatching { context.startService(key) }.getOrNull() != null) return true
         }
-        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, HiSilicon
-        // huanglong, Android 15, issue #1910: the reporter found it in the activity history, and
-        // the player's action below did nothing there). Opened by component, only an exported one.
-        val cultraviewList = Intent(Intent.ACTION_MAIN).setComponent(CULTRAVIEW_SOURCE_LIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { pm.getActivityInfo(CULTRAVIEW_SOURCE_LIST, 0) }.getOrNull()?.exported == true &&
-            runCatching { context.startActivity(cultraviewList) }.isSuccess
-        ) return true
         // Cultraview's TV player (com.cultraview.livetv), what the firmware's source menu and the
         // remote's input key open on boards that register no inputs with Android: its MainActivity
         // answers this action (Guomei TV, issue #1712; the reporter read it from the APK, the TV
