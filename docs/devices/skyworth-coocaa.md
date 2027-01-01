@@ -19,6 +19,7 @@
 | 8R134 / 8R145、K3 Pro 等 | Android 11 | 见 #43、#155：开机先进自家桌面，切信号源时经过 `com.tianci.tv/.SkyLauncher` | #43、#155 |
 | 1AA46_V58FP（酷开） | Android 9 | 默认开机 `Boot Denial: startProcessLocked()` 拦 Aerial 自启且重置 `accessibility_enabled=0`；报告人实测在电视「设置 → 应用 → 应用启动管理」中把 Aerial 设为「允许后台自启动 / 保持后台运行」（不要选「不处理」）后，开机 0 次拦截、`accessibility_enabled=1`，冷启动直达 Aerial | [#1891](https://github.com/pengchujin/aerial-tv/issues/1891) |
 | 1AA49_V58FP（T963，t5fl，固件 20260116） | Android 9 | 和上一行同一个机芯（`skyT963_1AA46`）、同样的 `Boot Denial`：开机和待机唤醒后停在酷开桌面，无障碍被清空；守护活着时实体遥控器的主页键能回 Aerial。「应用启动管理」有没有用还在等报告人试 | [#2169](https://github.com/pengchujin/aerial-tv/issues/2169) |
+| 飞利浦 4H823_Z7HF1（酷开系统，Hi3751V660 / huanglong） | Android 12 | HOME 角色能给 Aerial，主页键可用；冷开机第一屏是 `com.tianci.movieplatform`，之后 `com.tianci.appstore` 等来回切，105 秒时 `enabled_accessibility_services` 仍是 null；打开一次 Aerial 后守护自己恢复。开机那段的日志还没有，已请报告人试「应用启动管理」（同 #1891） | [#2193](https://github.com/pengchujin/aerial-tv/issues/2193) |
 
 ## 创维 / 酷开 K3 7T634_P3H（mt9633 / mt9952，Android 13）：1.87 复测（2026-11-08，#864）
 
@@ -321,7 +322,9 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - 冷启动和主页键正常；待机后唤醒先闪 3–5 秒原桌面（`com.skyworth.launcher`）。报告人的日志里，待机后 Aerial 的进程已经没了、守护也被关掉，唤醒时进程重新起来约 0.5 秒后 Aerial 才被拉到前台；从亮屏到进程起来这一段没有日志。
 - 默认桌面改不了：`cmd role add-role-holder`、`set-home-activity` 都报成功，解析结果仍是 `com.skyworth.launcher`。没有 `skyresource` 服务，应用详情页也没有自启动开关。
 - `filterHomeAlways` 能让主页键不先闪原桌面（代价是按住音量只走一格），和唤醒时的闪无关；`guard_off_in_standby` 开着也没改善（唤醒仍闪约 3.7 秒）。
-- 没修，等从按电源键之前开始的唤醒日志。
+- 2026-12-31 报告人的唤醒日志：唤醒后 0.7 秒，system_server 里的 `RMS`（`Start service with STANDBY_RESUME`）打印 `Deny package app.orchard.tv bootup with preference setting`，随即强停 Aerial（同时被拒的还有云视听极光、START 云游戏）。之后通知监听约 0.4 秒复活进程，守护等 1.5 秒确认原桌面在前才拉回，`MainActivity` 约 1 秒，合计 4.8 秒。
+- 「preference setting」说明有一份允许自启动的设置。报告人之前说应用详情页没有自启动开关，已请他在电视管家 / 应用启动管理里找；找到并放行后待机唤醒应该不再被强停（没有人验证）。Aerial 这边不缩短那 1.5 秒：它用来认出 HDMI 设备唤醒时的切换。
+- 界面层只有 1920×1080 一个模式，`ro.vendor.sky.4k=1`，不是 4K 界面。
 
 ## 7AA49_P3DGT（T963，安卓 9，#2137 #2161）开机停在原桌面
 

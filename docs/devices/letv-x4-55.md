@@ -69,6 +69,12 @@
   `SecurityException: ... package uid=1000`，`pm hide` 也不拦系统侧的显式启动。
 - 这台没有 root：`su` 不存在，`adb root` 报 `adbd cannot run as root in production builds`。
 
+## X4-55M（DemeterUHD，安卓 6，#2187，2.40，2026-12-31 报告人 Agent 实测）
+
+- 官方包能装能用，守护、通知监听都在。EUI 里把开机信号源设成了 HDMI 1；看 HDMI 一段时间后有时回到 Aerial，原因还没找到。
+- 报告里 10:53 那一段是开机 2 分半时：EUI 在 8 秒里强停 Aerial 三次，守护复活后写了「leaving it」，2.3 秒后 Aerial 又被自己拉到前台，随后 2 秒内有四次右键。像是户主自己按了主页键，但当时的原因只写在 logcat 里，已经滚掉，不能确定。2.41 起守护每次拉回都在 Aerial 自己的日志里写盖住的是谁、离上次主页键多久（`guard: starting Aerial's Home over …`）。
+- 自检 `home_on_aerial` 失败：在 Aerial 里按主页键，8 秒后前台是 `com.stv.signalsourcemanager`，可能是因为 EUI 的「桌面」被设成了信号源。
+
 ## 还原
 
 本机装的是改包名版（`com.stv.tvhome`），卸载时按这个包名来；官方包对应 `app.orchard.tv`。

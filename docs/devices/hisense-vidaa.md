@@ -148,6 +148,7 @@ APK 已下载、会话已提交，但数分钟内没有确认页或安装结果�
 - 屏保设成 Aerial 的 Dream 后，Aerial 用 Somnambulator 请系统起屏保，系统没有起：Aerial 30 毫秒后又回到前台（#525 的日志）。用了航拍壁纸时，壁纸的播放器已经为屏保让出解码器，于是停住（#533）。
 - 1.48 起：请求后 1.5 秒内 Aerial 仍在前台且有焦点，就改放 Aerial 自己的屏保，这个进程里不再请系统起。没在海信真机上验证。
 - E7K 75（VIDAA_TV，MT9653，Android 11，#2184）：屏保选「系统内置」，在首页按返回没有反应。这一项只请系统起屏保（Somnambulator），起不来时没有退路，看来和上面是同一个原因（还没有诊断）。VIDAA 自己的屏保是 `com.vt.ambiencelife`（见下面「开机直达」一节），入口还不知道，已请报告人在它显示时抓前台 activity；知道入口后可以像小米那样直接打开（`SystemScreensaver.startFirmware`）。
+- 2026-12-31 报告人回复：停 5 分钟海信自己的屏保也不出来；`screensaver_enabled=1`，组件和默认组件都是 `com.google.android.deskclock/com.android.deskclock.Screensaver`。2.41 起请求后 1.5 秒 Aerial 仍在前台、或者组件所属的 App 根本没装，就放 Aerial 的时钟屏保（安卓 9 模拟器上同样的组件、没装这个 App，验证过；海信上没验证）。
 
 ## 系统屏保开始约 2 秒被一个返回键结束（75E3F，NOVA72691，安卓 9，#1599）
 
@@ -361,3 +362,14 @@ HDMI 2 ARC 连接小米电视音响 2.1 时，实体遥控器按一次音量减�
 - 第三方 App 在 `boot_completed` 之后 8–10 秒才能启动，之前 `am start` 报 `Activity class … does not exist`。
 - `am kill` 对聚好看无效；`am force-stop com.jamdeo.tv.vod` 能释放约 180 MB，下次开机系统照样拉起。
 - **没测过的**：1.49 起的用量统计接管（C1S 上 1–2 秒回到 Aerial）、`persist.vt.use_home_pkg`、`persist.sys.boot.source_pkg`。报告里「不 root 接管不了」的结论不包括这三条。
+
+## 杜比视界屏保变灰：取静帧的软解让电视退出杜比视界（H55E3A，MT9653 / hisense_m7642_cn，安卓 11，#2200，2.40）
+
+- 报告人的日志：屏保的 `OMX.MS.DOLBY_VISION.DVHE.STN.Decoder` 起来后电视进入杜比视界（`u32TmpHdrType` 0x0 → 0x2），Aerial 接着用 `OMX.google.h264.decoder` 解一张静帧（`FilmKeyFrame`，给首页当壁纸图），电视马上回到 SDR（0x2 → 0x0），影片之后一直发灰。软解只解到内存，没有画面，固件的 HDR 状态照样跟着最后打开的解码器走。「我的视频」做屏保、桌面是航拍时也一样；桌面换成静态照片就不会。
+- 2.41：海信而且有 MStar 杜比视界解码器时，可能放 HDR 的屏保（航拍选了杜比视界，或「我的视频」）期间不取静帧（`HdrStills`）。代价：退出屏保时首页从之前那张图接着放。没有海信真机验证。
+- 对照（2027-01-01）：小米 MFTR0（同样是 MStar 杜比视界解码器，静帧走 `c2.android.avc.decoder`）和 TCL MT5879（静帧也是 `OMX.google.h264.decoder`）放杜比视界屏保、每 5 秒取一张静帧，HDR 状态都没有变，所以这两台不受影响、也不改。
+- 杜比视界视频当桌面壁纸时取不到静帧（`video is video/dolby-vision`），是已知的：只解 H.264 / HEVC / AV1。
+
+## 第一排是当前影片，往下翻到 App 页背景是另一部影片（VIDAA_TV MSD6A838，安卓 6，#2192，2.40）
+
+- 每次停下都是 `wallpaper film: no frame copied; back to the last picture`。安卓 6 上不能拷屏、系统取帧也关着，只剩 App 自己软解；日志里没有解码失败的一行，多半是这台没有能用的 H.264 软解（连续三次没有就停十分钟，那行日志已经滚掉了）。2.41 起诊断的 Aerials 一段写明 `key frame decoders avc=…`，等报告人贴。

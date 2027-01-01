@@ -19,6 +19,18 @@
 - 同一个钩子拦发给第三方 App 的静态广播（`renbo.gu: skip broadcast is: ComponentInfo{app.orchard.tv/app.orchard.tv.guard.ConfigReceiver}`），所以 `ConfigReceiver` 的所有开关（`device_profile`、`keep_adb` 等）在这台上都写不进去；直接写 `settings put` 是生效的。
 - 报告人请求内置 `filterHomeAlways`（让守护在按键到达系统前接住主页键，系统就不走强停那条路）。没有实测，而且这个开关的代价（有的电视按住音量只走一格）一直是户主决定只按用户自己的配置打开，所以没有内置，交给户主决定。
 
+### B3 Pro（DBB3 Pro，安卓 9，固件 3.1.2.3，#2198，报告人实测，2.40）
+
+- 现象和 B3 一样：按主页键后约 690 ms `Force stopping app.orchard.tv`，桌面先出来、再黑屏重新加载。
+- 报告人读固件：`SystemUtilsManagerService.doRamClear()` 每次清理前读 `content://com.dangbei.dangbeiref.data/process_protect_list_info`，跳过表里的包名。adb shell 能读写这张表：
+
+      adb shell content query --uri content://com.dangbei.dangbeiref.data/process_protect_list_info
+      adb shell content insert --uri content://com.dangbei.dangbeiref.data/process_protect_list_info --bind appPackageName:s:app.orchard.tv --bind appName:s:Aerial --bind appVersion:i:0
+
+  先 query：读得到、字段一样、还没有 `app.orchard.tv` 时才 insert 一次；记下新记录的 `_id`，撤销用 `content delete --uri … --where "_id=<id>"`（撤销没有人试过）。提示没权限或找不到表就停。
+- 加进去以后连按 3 次主页键进程号不变、没有强停，重启后仍然有效。固件升级后还在不在不知道。
+- 没有做进安装脚本：手上没有当贝盒子，B3、H3S、Max1、Z1 Pro 有没有这张表也不知道，要先有人查过。
+
 ## DBF6（tv_hi3751v811 / Huanglong，安卓 12，#1477 #1542 #1544）
 
 - TvInputManager 没有信号源。切 HDMI 走 `com.huanglong.tvui/.MainActivity`（`/system/app/TvPlayerDemo`），int extra `SourceName`：9 = HDMI 1，10 = HDMI 2（报告人从 APK 读出，adb 切过两个口）。当贝的信号源选择页是同一个包的 `InputSourceChooserActivity`（action `com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY`），只有一个口有信号时自己切过去。main 上：有这个选择页的电视列出 HDMI 1 / 2（`dangbeiHuanglongSources`），选择器兜底也开它。没有真机验证。
