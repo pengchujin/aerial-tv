@@ -235,6 +235,14 @@ fun saverCarriesWallpaper(context: android.content.Context): Boolean = when {
     else -> false
 }
 
+/**
+ * Whether Home's screensaver carries the wallpaper's own picture on: photos over a picture wallpaper
+ * (SaverCarry.Still). As the system's dream it is a new window, black until the same picture is read
+ * again: half a second with nothing but the clock (TCL 75Q9K, MT5879, issue #2199, the reporter's
+ * video).
+ */
+fun saverCarriesPicture(): Boolean = Wallpapers.backdrop != null && Wallpapers.screensaverPicture() != null
+
 /** Where a screensaver of aerials starts when it cannot carry Home's player on (AerialDream). */
 object AerialStart {
     /**
