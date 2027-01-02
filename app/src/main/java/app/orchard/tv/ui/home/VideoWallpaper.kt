@@ -169,8 +169,9 @@ fun VideoWallpaper(
             .build()
         var posterJob: kotlinx.coroutines.Job? = null
         return ExoPlayer.Builder(context).setLoadControl(load).build().apply {
-            volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            val soundOn = AerialSettings.videoWallpaperSound
+            volume = if (soundOn) 1f else 0f
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
             repeatMode = Player.REPEAT_MODE_ALL
             // Filled to the edges whatever its shape: a wallpaper has no bars.
             videoScalingMode = scalingFor(shape)
@@ -424,6 +425,13 @@ fun VideoWallpaper(
             VideoSaverFrames.apply()
             catchUpOnReturn()
         }
+    }
+    LaunchedEffect(player, AerialSettings.videoWallpaperSound) {
+        val p = player ?: return@LaunchedEffect
+        val soundOn = AerialSettings.videoWallpaperSound
+        p.volume = if (soundOn) 1f else 0f
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
     }
     DisposableEffect(Unit) { onDispose { release() } }
 

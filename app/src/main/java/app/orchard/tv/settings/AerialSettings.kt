@@ -172,6 +172,9 @@ object AerialSettings {
      */
     var wallpaperAlwaysMoves by mutableStateOf(false); private set
 
+    /** Whether custom uploaded video wallpapers and video screensavers play their audio track. */
+    var videoWallpaperSound by mutableStateOf(false); private set
+
     /** The weather beside the clock; off for those who want the time alone (issue #472). */
     var showWeather by mutableStateOf(true); private set
 
@@ -260,6 +263,7 @@ object AerialSettings {
         homePlate = prefs.getBoolean("home_plate", true)
         chosenAllNames = prefs.getBoolean("show_all_names", false)
         wallpaperAlwaysMoves = prefs.getBoolean("wallpaper_always_moves", false)
+        videoWallpaperSound = prefs.getBoolean("video_wallpaper_sound", false)
         showWeather = prefs.getBoolean("show_weather", true)
         screensaverClock = prefs.getBoolean("screensaver_clock", true)
         screensaverCaption = prefs.getBoolean("screensaver_caption", true)
@@ -378,6 +382,11 @@ object AerialSettings {
     fun chooseWallpaperAlwaysMoves(on: Boolean) {
         wallpaperAlwaysMoves = on
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("wallpaper_always_moves", on) }
+    }
+
+    fun chooseVideoWallpaperSound(on: Boolean) {
+        videoWallpaperSound = on
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("video_wallpaper_sound", on) }
     }
 
     fun chooseShowWeather(on: Boolean) {

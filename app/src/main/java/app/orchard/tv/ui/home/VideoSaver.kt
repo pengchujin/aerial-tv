@@ -79,13 +79,20 @@ private fun LocalFilms(
             DefaultLoadControl.Builder().setTargetBufferBytes(12 * 1024 * 1024)
                 .setBufferDurationsMs(5_000, 15_000, 500, 1_000).build(),
         ).build().apply {
-            volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            val soundOn = app.orchard.tv.settings.AerialSettings.videoWallpaperSound
+            volume = if (soundOn) 1f else 0f
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
             repeatMode = Player.REPEAT_MODE_ALL
             videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         }
     }
     val leavingNow by rememberUpdatedState(leaving)
+    LaunchedEffect(player, app.orchard.tv.settings.AerialSettings.videoWallpaperSound) {
+        val soundOn = app.orchard.tv.settings.AerialSettings.videoWallpaperSound
+        player.volume = if (soundOn) 1f else 0f
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
+    }
     var attempt by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(false) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
