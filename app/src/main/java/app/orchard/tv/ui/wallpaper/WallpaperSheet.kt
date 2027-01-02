@@ -209,6 +209,11 @@ fun WallpaperSheet(
                         listOf(false to R.string.st_play_still, true to R.string.st_play_always),
                         AerialSettings.wallpaperAlwaysMoves, AerialSettings::chooseWallpaperAlwaysMoves, first = true,
                     )
+                    Choices(
+                        R.string.st_video_sound, stringResource(R.string.st_video_sound_hint), note,
+                        listOf(false to R.string.st_video_sound_off, true to R.string.st_video_sound_on),
+                        AerialSettings.videoWallpaperSound, AerialSettings::chooseVideoWallpaperSound,
+                    )
                 }
                 // Only for "My Photos, in turn": how often the next photo comes (issue #1314).
                 if (Wallpapers.selectedId == Wallpapers.ROTATE_PHOTOS) Group { note ->

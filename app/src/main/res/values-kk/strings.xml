@@ -262,6 +262,10 @@
     <string name="st_play_still">Тыныштықта</string>
     <string name="st_play_always">Әрдайым</string>
     <string name="st_play_hint">Тыныштықта: жоғарғы қатарда (екі қатарлы көріністе — екеуінің кез келгенінде) 10 секундтан кейін; кез келген түйме тоқтатады. Әрдайым: түймелер тоқтатпайды, фон сәл күңгірттенеді; төмендегі қолданбаларға өткенде тоқтайды.</string>
+    <string name="st_video_sound">Дыбыс</string>
+    <string name="st_video_sound_off">Өшірулі</string>
+    <string name="st_video_sound_on">Қосулы</string>
+    <string name="st_video_sound_hint">Өз бейне тұсқағаздарыңыз бен бейне экран сақтағыштарыңызда дыбыс жолы болса ойнату.</string>
     <string name="ss_show_time">Уақыт</string>
     <string name="ss_show_time_hint">Аэрожиын және фото экран қорғауыштарындағы уақыт. Экран күйіп қалмас үшін уақыт пен орын атауы анда-санда сәл жылжиды.</string>
     <string name="ss_show_caption">Орын</string>
