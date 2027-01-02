@@ -164,6 +164,8 @@
     <string name="st_focus_standard">Стандартты</string>
     <string name="st_focus_high_hint">Таңдалған қолданбаның айналасындағы ақ жақтау, бөлменің арғы шетінен де жақсы көрінеді.</string>
     <string name="st_focus_standard_hint">Apple TV-дің бастапқы күйіндей: таңдалған қолданба тек көтеріледі.</string>
+    <string name="st_paired_motion">Масштабтау</string>
+    <string name="st_paired_motion_hint">Қолданба ашылғанда және басты экран қорғаушысы «Үй» түймесін өңдегенде іске қосылады. Кей теледидарда әсер көрінбеуі мүмкін.</string>
     <string name="st_effects">Эффекттер</string>
     <string name="st_effects_auto">Авто</string>
     <string name="st_effects_full">Толық</string>

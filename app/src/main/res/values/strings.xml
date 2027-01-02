@@ -172,6 +172,8 @@
     <string name="st_focus_standard">Standard</string>
     <string name="st_focus_high_hint">A white frame around the selected app, easy to spot from across the room.</string>
     <string name="st_focus_standard_hint">As on Apple TV out of the box: the selected app only lifts.</string>
+    <string name="st_paired_motion">Zoom transitions</string>
+    <string name="st_paired_motion_hint">Zoom when opening apps and when Home Guard handles the Home key. Some TVs ignore this effect.</string>
     <string name="st_effects">Effects</string>
     <string name="st_effects_auto">Auto</string>
     <string name="st_effects_full">Full</string>

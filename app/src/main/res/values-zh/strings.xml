@@ -171,6 +171,8 @@
     <string name="st_focus_standard">标准</string>
     <string name="st_focus_high_hint">选中的 App 外面加一圈白色描边，离得远也看得清。</string>
     <string name="st_focus_standard_hint">与 Apple TV 默认一致：选中的 App 只放大浮起。</string>
+    <string name="st_paired_motion">应用缩放转场</string>
+    <string name="st_paired_motion_hint">打开应用和桌面守护接管主页键时使用缩放动画。部分电视可能忽略此效果。</string>
     <string name="st_effects">效果</string>
     <string name="st_effects_auto">自动</string>
     <string name="st_effects_full">完整</string>

@@ -1,0 +1,9 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:zAdjustment="top" android:shareInterpolator="false">
+    <scale android:interpolator="@interpolator/paired_launch"
+        android:fromXScale="0.92" android:toXScale="1"
+        android:fromYScale="0.92" android:toYScale="1"
+        android:pivotX="50%" android:pivotY="50%" android:duration="320" />
+    <alpha android:interpolator="@interpolator/paired_launch_fade"
+        android:fromAlpha="0" android:toAlpha="1" android:duration="320" />
+</set>

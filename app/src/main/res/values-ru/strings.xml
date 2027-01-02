@@ -164,6 +164,8 @@
     <string name="st_focus_standard">Стандартный</string>
     <string name="st_focus_high_hint">Белая рамка вокруг выбранного приложения, хорошо заметная с другого конца комнаты.</string>
     <string name="st_focus_standard_hint">Как на Apple TV из коробки: выбранное приложение лишь приподнимается.</string>
+    <string name="st_paired_motion">Масштабирование</string>
+    <string name="st_paired_motion_hint">При открытии приложений и возврате через перехват кнопки «Домой». Некоторые ТВ игнорируют эффект.</string>
     <string name="st_effects">Эффекты</string>
     <string name="st_effects_auto">Авто</string>
     <string name="st_effects_full">Полные</string>
