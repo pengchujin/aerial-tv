@@ -1145,6 +1145,7 @@ class HomeGuardService : AccessibilityService() {
             BootOpen.noteStartedInStandby(this)
         }
         checkMotionWithFilter(this)
+        if (filterCrashPossible) handler.postDelayed(filterSettled, FilterCrash.SETTLED_MS)
         watchUiBoost()
         watchRunningPackage()
         CecSwitch.register(this)
@@ -1650,6 +1651,7 @@ class HomeGuardService : AccessibilityService() {
         // The guard unbound with its process alive: a later restart is not this one's to count.
         clearMotionNote(this, motionNoteAt, sync = true)
         motionNoteAt = 0L
+        if (filterCrashPossible) FilterCrash.note(this, filtering = false)
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -1674,7 +1676,8 @@ class HomeGuardService : AccessibilityService() {
      * even when Aerial is the default Home. Otherwise leave a default Home's keys to the system;
      * the filter only costs. On Xiaomi MiTV-ASTP0 (Android 9) it crashed the system: every filtered
      * volume key reached Xiaomi's MitvFreezer with no window, which threw in system_server and
-     * restarted the TV (issue #249).
+     * restarted the TV (issue #249). With Aerial not the default Home it still did, so there the
+     * filter stays off once it has happened (issue #2204, see [FilterCrash]).
      */
     private fun updateKeyFilter() {
         val info = serviceInfo ?: return
@@ -1741,6 +1744,7 @@ class HomeGuardService : AccessibilityService() {
         filteringForCecOnly = cecWanted && !homeWanted
         var want = if (homeWanted || cecWanted) info.flags or flag else info.flags and flag.inv()
         if (GuardSetup.isUserUnlocked(this) && DeviceProfile.current(this).neverFilterKeys) want = want and flag.inv()
+        if (filterCrashPossible && FilterCrash.downed(this)) want = want and flag.inv()
         if (keyFilterRival) want = want and AccessibilityServiceInfo.DEFAULT.inv()
         if (want == info.flags) return
         val filteringNow = want and flag != 0
@@ -1749,6 +1753,17 @@ class HomeGuardService : AccessibilityService() {
         serviceInfo = info
         Log.i(TAG, if (filteringNow) "filtering keys" else "stopped filtering keys")
         keepMotionNote(connected = false)
+        if (filterCrashPossible) FilterCrash.note(this, filteringNow)
+    }
+
+    private val filterCrashPossible by lazy { FilterCrash.possible(Build.VERSION.SDK_INT, xiaomiInput) }
+
+    /** Android's boot count is this boot's by now: whether the last one ended under the filter. */
+    private val filterSettled = Runnable {
+        if (destroyed || !filterCrashPossible) return@Runnable
+        val filtering = ((serviceInfo?.flags ?: 0) and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
+        FilterCrash.settle(this, filtering)
+        updateKeyFilter()
     }
 
     /** Stops any key-hold timers whose matching ACTION_UP will never arrive once filtering stops. */
@@ -3190,7 +3205,8 @@ class HomeGuardService : AccessibilityService() {
                 .remove(KEY_MOUSE_FILTER_AT).remove(KEY_MOUSE_FILTER_BOOT)
                 .remove(KEY_MOUSE_FILTER_BOOT_ID).remove(KEY_MOUSE_FILTER_ELAPSED).remove(KEY_MOUSE_FILTER_PID).commit()
             mouseDownedSystem = false
-            DiagLog.i("guard: forgot that a mouse or gamepad took the system down")
+            FilterCrash.forget(context)
+            DiagLog.i("guard: forgot that a mouse, a gamepad or the key filter took the system down")
             instance?.let { s -> s.handler.post { s.motionNoteAt = 0L; s.updateKeyFilter(); s.keepMotionNote(connected = false) } }
             return true
         }
@@ -3492,7 +3508,7 @@ class HomeGuardService : AccessibilityService() {
             val s = instance ?: return "Home Guard bound=false resumed=$aerialResumed"
             val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             return "Home Guard bound=true resumed=$aerialResumed filter=${s.serviceInfo?.flags?.and(flag) != 0} " +
-                "screenOff=${s.screenOff} gamepad=${s.gamepadName?.let { "'$it'" } ?: false} mouse=${s.mouseAttached} mouseDowned=${mouseDownedSystem(s)} volumeLiftUnseen=${volumeLiftUnseen(s)} stockAllowed=${SystemClock.uptimeMillis() < allowStockUntil} " +
+                "screenOff=${s.screenOff} gamepad=${s.gamepadName?.let { "'$it'" } ?: false} mouse=${s.mouseAttached} mouseDowned=${mouseDownedSystem(s)} filterDowned=${FilterCrash.downed(s)} volumeLiftUnseen=${volumeLiftUnseen(s)} stockAllowed=${SystemClock.uptimeMillis() < allowStockUntil} " +
                 "front=${s.lastWindow} windowEvents=${s.windowsSeen} resolved=${s.resolvedHome()} homes=${s.stockHomes}"
         }
 
@@ -3518,6 +3534,7 @@ class HomeGuardService : AccessibilityService() {
         fun onBootCompleted(): Boolean {
             val s = instance ?: return false
             s.bootCompletedAt = SystemClock.elapsedRealtime()
+            s.handler.post(s.filterSettled)
             s.handler.post {
                 // Unlocked by now, whether or not the guard heard of it (issue #1213).
                 if (s.unlockPending && GuardSetup.isUserUnlocked(s)) {
