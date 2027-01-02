@@ -223,6 +223,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 小米 | 小米电视 3S 48 英寸（MiTV3S-48，L48M3-AF） | Android 4.4.4 | ❌ Aerial Lite 能装能开，但主页键由系统直接打开小米桌面，不弹选择框，只能当普通 App 用（[#2196](https://github.com/pengchujin/aerial-tv/issues/2196)） |
 | 华为 | M330 盒子 | Android 4.4 | ❌ Aerial Lite 能装，但固件每次开机把默认桌面改回华为桌面（[#850](https://github.com/pengchujin/aerial-tv/issues/850)） |
 | 华为 | Vision 智慧屏 86（KEPL-280D，HarmonyOS 4.3） | Android 10 | ⚠️ 默认桌面、守护、屏保、开机进入、主页键都正常；控制中心的设置 / 网络 / 声音打不开（华为签名权限），亮度条调不动背光，没有信号源列表（[#1830](https://github.com/pengchujin/aerial-tv/issues/1830)） |
+| 华为 | 智慧屏 THAL-570 | Android 10 | ⚠️ 重启后守护被清空、停在华为桌面，手动打开一次 Aerial 才恢复；电视设置被华为签名权限锁住，只能从华为桌面进（[#2202](https://github.com/pengchujin/aerial-tv/issues/2202)） |
 | 小米（峰米） | Ultraman 系列投影仪 | Android 9 | ✅（[笔记](docs/devices/xiaomi-ultraman-projector.md)） |
 | TCL | MT5879 国行、98T8H | Android 11 | ✅ 日常使用（[笔记](docs/devices/tcl-mt5879-cn.md)；98T8H 见 [#803](https://github.com/pengchujin/aerial-tv/issues/803)） |
 | TCL | Q9L Pro | Android 14 | ⚠️ 只能 USB 线连 adb；要在电视管家里允许 Aerial 自启；信号源 1.77 起能切（[#792](https://github.com/pengchujin/aerial-tv/issues/792)） |
@@ -313,6 +314,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 长虹 | 75T50H（ZH120） | Android 12 | ⚠️ 报告人把 `persist.sys.default_launcher` 设成 Aerial（和 65D6SMini 同一个长虹属性），主页键、待机唤醒、音量亮度、航拍屏保正常；断电重启后不是 Aerial，信号源切换不正常（[#1991](https://github.com/pengchujin/aerial-tv/issues/1991)） |
 | 荣耀 | 荣耀盒子 Pro（HiTV-M1，bigfish） | Android 5.1.1 | ⚠️ 固件在待机和按主页键时强停 Aerial、解绑守护；报告人把 `boot_app_mode` 设成 `boot_launcher`、`boot_app_componentname` 设成 Aerial，并开 `guard_off_in_standby` 后，开机直接进 Aerial、主页键回 Aerial，唤醒先放约 4 秒广告，约 8 秒后回 Aerial（[#2039](https://github.com/pengchujin/aerial-tv/issues/2039)） |
 | 创维数字 | Q5044（cupid-p2） | Android 10 | ✅ 守护接管，主页键（含从系统设置）回 Aerial，断电复电、重启后回 Aerial；待机唤醒没测完，没有信号源（[#2019](https://github.com/pengchujin/aerial-tv/issues/2019)） |
+| 创维 | E900V22F 盒子（中国移动版，S905L3S-B） | Android 9 | ⚠️ 2.41 及以前按主页键停在移动桌面（`com.pukka.ydepg`）；2.42 起守护会拉回，等报告人确认（[#2206](https://github.com/pengchujin/aerial-tv/issues/2206)） |
 | OPPO | S1（`OPPOCNM950`，MT9950） | Android 9 | ✅ 直接装 guard 版，主页键、屏保正常；固件不让装 standard 版。不要照 K9 的办法改包名（[#664](https://github.com/pengchujin/aerial-tv/issues/664)） |
 | OPPO | K9 | Android 9 | ⚠️ 要改包名才能装（[笔记](docs/devices/oppo-coloros-tv.md)） |
 | 极米 | RS20 Pro Max（XGIMI TV DOHKO，horse_popular） | Android 14 | ✅ guard 守护接管，主页键、待机唤醒、重启都回 Aerial，1.98 起 HDMI 1 / 2 一次点击直达；重启后固件收回悬浮窗授权，不影响开机进 Aerial；信号源当壁纸拿不到画面（固件只给自家播放器推流）（[#1483](https://github.com/pengchujin/aerial-tv/issues/1483)） |

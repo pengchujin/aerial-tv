@@ -205,7 +205,7 @@ Logo 的大小统一：先在 256×256 的采样里找出 Logo 的范围，再�
 - 天气开关（`AerialSettings.showWeather`，#472）：主屏两种时钟和时钟屏保都不画天气，天气照常获取。超过 12 小时的天气不显示。开机时时钟不对、联网后才校准的电视，校时后按开机以来的时间重算这次天气的年龄（`Weather.clockSet()`，#2153，Lite 一样）。
 - 图片壁纸 + 照片屏保：Aerial 的 Dream 是系统屏保时也由首页自己接着放（`saverCarriesPicture`，#2199）。以前走系统 Dream，新窗口先黑、再把同一张图读一遍，TCL 75Q9K 上黑约半秒。首页的屏保抢在系统计时之前开始并保持亮屏，和航拍壁纸接成屏保一样。
 - 「系统自带」屏保（`ScreensaverMode.System`）：按返回后系统的屏保没出来（1.5 秒后首页仍有焦点，或者组件所属的 App 没装），改放 Aerial 的时钟（#2184）；小米的屏保是 App，不做这个检查。
-- 海信 + MStar 杜比视界解码器：可能放 HDR 的屏保期间不取壁纸静帧（`wallpaper/HdrStills.kt`，#2200，见 [hisense-vidaa.md](devices/hisense-vidaa.md)）。
+- 海信 + MStar 杜比视界解码器：可能放 HDR 的屏保期间不取壁纸静帧（`wallpaper/HdrStills.kt`，#2200，见 [hisense-vidaa.md](devices/hisense-vidaa.md)）。这时没有新图不算「图来晚了」：影片保留当前的片和位置（`leaveOnPicture`、`goOnFromPicture`），不退回旧图的位置。
 - 屏保时间（`AerialSettings.screensaverClock`，#240）：航拍、照片屏保上的时间；航拍壁纸接着放成屏保时，主屏时钟移到屏保位置的过程中淡出（`toSaverClock`）。大时钟只有时间移过去：日期和天气按下返回就 400ms 淡掉（`ShelfClock` 的 `away`，`Motion.EaseOut`），这时 2 秒 EaseInOut 的时间才走了约 5%；唤醒时时间单独按 `CLOCK_BACK_MS`（1 秒 `Motion.EaseInOut`，`HomeScreen.clockToSaver`）回到原位，磁贴等仍是 650ms EaseOut；日期和天气等时间走完七成（700ms）再 400ms 淡入。这两行的淡入淡出用 `ModulateAlpha`：默认的离屏缓冲和 `capBox` 一样大，中文上下沿、天气图标和阴影超出盒子，淡的过程中被裁掉，淡完才「展开」，户主在电视上看到过（`screenrecord` 只抓到一两帧中间态，录屏里看不出）。时间以前跟着 650ms EaseOut 回来，唤醒时每帧 45–57ms，2–3 帧就回到原位，看着像跳回去。1.52 时它们跟着 `toSaver` 进度原地淡出，时间从日期中间升过去，加上小米 MFTR0 后台播 4K 影片时主页动画只有 8–10 fps（`gfxinfo` 每帧中位约 100ms，GPU 60–70ms；1.52 正式版、小时钟、不播时钟动画都一样），户主看着像日期和天气被一截截切掉。屏保文字防烧屏（#416）：时间和地名每 2 分钟换一个偏移（横向 ±24dp、纵向 ±14dp），6 秒缓动过去（`saverDrift`），主屏时钟接着当屏保时钟时也跟着偏移；时钟屏保本来每分钟换位置，不受影响。
 
 ## 手机配置（PhoneServer）
@@ -263,6 +263,8 @@ NanoHTTPD 监听 8790 端口，路径前缀是 8 位随机令牌（每次打开�
 `filterHomeAlways`（#684，红米投影仪 4 mt5873）：守护在屏幕亮着时一直过滤按键、自己处理主页键，不管前台是谁（不受安卓 12+ 只在 Aerial 前台时过滤、小米 `backOnPause` 的限制；手柄、鼠标、海信的例外照旧）。给按主页键会强停前台 App 的固件用，代价是按住音量只走一格，所以不内置进 `devices.json`，只在户主同意时用 ADB 写进这台电视。2026-11-11 起 Aerial 是默认桌面时也过滤（原来被「默认桌面不过滤」挡掉，酷开 8R39_K5C 写了无效，#1462）；2026-11-12 起 `onKeyEvent` 在默认桌面时也不再把 Home 交还系统（1.94 只开了过滤，Home 照样交回去，酷开照样闪）。
 
 `neverFilterKeys`（#115，乐视 X4-40 安卓 6）：守护完全不过滤按键（报告人对比：一次方向键跳 2–5 格，连系统设置的列表也跳，去掉过滤后正常），默认关，要户主同意后用 ADB 写。代价：主页键交给系统，先露一下原桌面，部分电视回 Aerial 要 5 秒。唯一内置的是 TCL `tcl_mt5879_cn` 固件 2026100921（V751）起（#1839，户主 2026-12-25 定）：这版固件把过滤后重新送出的电源键当成注入的丢掉，待机后要按两次才亮；不过滤就一次点亮，主页键从 App 里约 0.4 秒、在 Aerial 首页约 0.9 秒回来（报告人实测）。TCL 的 `Build.DISPLAY` 里没有版本号，按 `Build.VERSION.INCREMENTAL` 匹配（`incrementalAtLeast`）。想改回过滤：`--es device_profile '{}'`。
+
+`guard/FilterCrash.kt`（#2204 #249，小米 ASTP0 固件 22.10.28.1526）：这版固件过滤音量键时 `MitvFreezer` 空指针，system_server 重启；按键还没到守护就崩了，只能事后学。小米安卓 7–9 上，按键过滤开着时记下 `Settings.Global.BOOT_COUNT` 和内核 boot_id；内核没重启、计数却变大，就是系统在过滤开着时自己重启过，这个固件（按指纹记）以后不再过滤。开机广播到了、或守护运行 90 秒后才比对和记录，因为计数在开机完成时才加。诊断里是 `filterDowned=`；误判时 `ConfigReceiver --ez forget_input_crash true` 清掉（和鼠标 / 手柄那条共用）。
 
 `bootUnmute`（#1880，海信 HZ32E35A，安卓 4.4，只有 Lite 用）：每次冷启动把海信自己的桌面拉起来一次再回 Lite，然后用 `AudioService` 解除固件留下的静音，2 分钟内每 15 秒一轮（Lite 的 `HisenseBootSound`）。安卓这边有没有声音看不出区别，只能按机型写。
 

@@ -74,3 +74,8 @@ adb install -r aerial-guard.apk
 - 报告人实测（1.86）：开机后系统把所有无障碍服务都不绑（连固件自带的 `com.cmhi.andlink` 也没有），开机 150 秒后仍是 `services:{}`。重写 `enabled_accessibility_services`、`accessibility_enabled` 0→1、`pm disable-user` 再 `enable` 守护组件都绑不回来。
 - 只有整包替换（`adb install -r` 同一个 APK，`ACTION_PACKAGE_REPLACED`）会让系统马上重新绑定全部无障碍服务。
 - 所以这台把 Aerial（standard）设成默认桌面用，不靠守护；开机时乐家、当贝抢前台挡不住，掉了用电脑重装一次恢复。
+
+## E900V22F（中国移动版，AmlogicS905L3S-B / p291_iptv，安卓 9，#2206）
+
+- 固件桌面是 `com.pukka.ydepg/.launcher.ui.MainActivity`，按主页键由固件按组件启动。HOME 查询能查到它，但它不是系统应用，HOME 又解析到 `ResolverActivity`，所以守护按 #1136 的规则把它当成用户自己装的桌面，没有拉回（诊断的 Home 一节没有 `guard keeps away` 这一行）。
+- 加进 `FIRMWARE_HOMES_WITHOUT_FILTER`（2.42）。安卓 9 模拟器上用同名测试 App 对比：2.41 一直停在它上面，新版一秒内回 Aerial。没有这台盒子的真机验证。

@@ -187,3 +187,9 @@ Home Guard is running. Press Home on the remote.
 ```
 
 装的是 1.14（`versionCode=15`）。安装输出**没有提到通知监听失败**，这一项是后来排查才发现的。后续覆盖升级到 1.16 时触发了上面的 APK 路径问题。
+
+## 进程名带冒号就不被待机强停（#2203，报告人实测，没有合入）
+
+- 固件 6318。报告人把清单里的 `<application>` 加上 `android:process=":home"` 重新签名后，待机再唤醒没有 `Force stopping app.orchard.tv`，进程号前后不变，约 0.4 秒回 Aerial；没改的包每次待机都被强停，唤醒后约 4 秒才回来。他引用的说法是 `PowerManagerService.restartHomeStandby` 里的 `canBeKilledBySTR` 放过名字里带 `:` 的进程。
+- 他在这台上试过没用的：`rt_pkg_white_list`、`str_killbackgroud_pkg_white_list`、`pm set-home-activity`。
+- 进程名写在清单里，不能按机型开，一改所有电视都变；有的固件按进程名管白名单和清理。要不要改由户主定。我们没有在别的电视上试过；MFTR0（安卓 14）是按包名强停的，看代码没有这个例外（见 [xiaomi-mitv-mftr0.md](xiaomi-mitv-mftr0.md)）。

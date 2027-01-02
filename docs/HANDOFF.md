@@ -2,13 +2,34 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
+## 现状（2027-01-02 巡检，2.42 已编好测好，还没发布）
+
+- **2.42（versionCode 206）+ Aerial Lite 1.60（62）：代码在 main（dcb8d2f3），GitHub Release 没有发，官网还是 2.41**。定时任务里 `gh release create` 被 Claude Code 的 auto mode 拦下，和前两天一样，没有绕过。三个包在 `local/triage/2027-01-02/release-2.42/`（`commit.txt` 是编译用的提交，`notes.md` 是写好的双语说明），两台电视测的就是这几个文件。户主同意后：`gh release create v2.42 --target dcb8d2f3…` 附这三个包，核对 MD5，跑 `tools/deploy-site.sh`，再跑 `local/triage/release-2.42-posts.py`。发之前如果 main 上又有代码改动，要重新编译（versionCode ≥ 207，Lite ≥ 63）并重测。
+- 全量巡检（335 issue、75 PR，没有新 PR，PR 也没有新发言）：归类在 `local/triage/2027-01-02-full.md`，回复 `replies-2027-01-02.py`（11 条，`posted-2027-01-02.txt`）。关 1 个：#2184（用户确认）。
+- **改动**：
+  - **#2200 海信杜比视界屏保每次跳回同一画面**（1b8e2496，2.41 带来的）：见 `hisense-vidaa.md`。发灰已由报告人确认修好。
+  - **#2204 小米安卓 9 按音量键系统重启**（97e19264，`guard/FilterCrash.kt`）：见 ARCHITECTURE「按键过滤」。崩过一次后这个固件不再过滤按键；代价是主页键先露 PatchWall。
+  - **#2206 创维 E900V22F**（c45068f0）：`com.pukka.ydepg` 算原桌面。
+  - **#2207 老款华为 / 荣耀盒子的设置页**（ecd42044，完整版和 Lite）。
+  - **#2205 航拍屏保卡顿**（12a642d3）：只加了日志（`screensaver film (…): waited for data … dropped …`），原因没有定。2.40 到 2.41 这条路径没有改动，日志里到苹果服务器多次失败，更像网络。
+  - **#2199 手机页照片屏保的说明**（a0100940）：实际是有自己的照片就只放自己的，五种语言都改了。
+  - 5336cde2（#2197 #2166 Cultraview 信号源）也在这一版里。
+- **验证**：clean 编译，签名 e089…6685，standard、guard 单测各 453 个、Lite 9 个全过，Lite lint 通过。
+  - 安卓 9 模拟器：#2206 和 2.41 对比过；#2204 用假的 PatchWall 包 + 手动杀 system_server 测过（会记住），只杀 Aerial、真正重启都不会误记，`forget_input_crash` 能清掉；#2200 强制走海信路径，和旧代码对比过两条屏保路径。Lite 1.60 在安卓 5 模拟器上能正常开。
+  - 小米 MFTR0（31.dm，`speed-profile / install-dm`）：selftest 从设置 0.2 s 回 Aerial，7 个信号源截图都对，照片和杜比视界屏保进出正常，待机唤醒后回到 Aerial、ADB 还在。从航拍壁纸进照片屏保仍有约 1.5 秒暗（边录屏边测，之前就有）。杜比视界屏保边录屏边放会丢很多帧，不录屏 0 丢帧。
+  - TCL MT5879（`tcast-push.py`，截图确认焦点在「同意」，compile speed）：selftest 从浏览器 0.3 s 回 Aerial，7 个信号源截图都对，航拍、照片、杜比视界屏保进出正常，待机唤醒后回到 Aerial。**装完又是 system_server 崩一次、软重启**，栈和昨天一样，见 `tcl-mt5879-cn.md`。当天第一次进航拍屏保黑了约 1.4 秒，那次正好换当天的新片；第二次没有。
+  - 两台 crash 里都没有 Aerial，设置前后对比只有版本号变了。小米亮屏 8 分钟，TCL 10 分钟，测完都已待机。
+- **没验证的**：#2200 在海信、#2204 在 ASTP0、#2206 在 E900V22F、#2207 在荣耀盒子、#2197 #2166 在真机上。Lite 没有在安卓 4.x 上跑（本机的 4.3 模拟器镜像是 arm 的，新版模拟器不支持）。
+- **等回复**：#2204（`neverFilterKeys` 后音量键和主页键的情况）、#2205（网络对照、dexopt）、#2202（华为 THAL-570 的诊断）、#2194（8H42_V20 的开机日志）、#2203（改包用几天后的情况）。
+- **要户主定**：#2203 要不要把整个 App 的进程名改成带冒号的（`:home`），小米安卓 9 待机后就不会被强停，但所有电视的进程名都会变，见 `xiaomi-mitv-mftp0.md`。
+
 ## 现状（2027-01-01 2.41 发版）
 
 - **2.41（versionCode 205），2027-01-01 发布**（[v2.41](https://github.com/pengchujin/aerial-tv/releases/tag/v2.41)，tag 在 46ea84ca）：下面一节的改动，**不含** 5336cde2（Cultraview 信号源 #2197 #2166，等下一版）。发布的就是在两台电视上测过的那几个包，下载回来 MD5 一致。Lite 没变，附的是 1.59（61）。早上定时任务里发版那一步被 auto mode 拦下，户主当天同意后才发的。
 - 官网已部署：两个域名的 version.txt 是 v2.41，notes.json 第一条是 2.41，三个 APK 的 MD5 和 Release 一致，`/diag/` 的两个诊断包还在。
 - #2195 #2199 #2200 #2184 #2187 贴了发布链接（`local/triage/release-2.41-posts.py`），留着等确认。
 - #2199 的粉屏：录像 2.99 秒处有一帧整屏粉色、带山的图，紧接着黑、闪回桌面、再进 Dream。推测是启动系统 Dream 的页面（Somnambulator）带出来的，没有证实；2.41 在图片壁纸 + 照片屏保时不再走这一步。
-- 当天新开、还没处理：#2202（华为智慧屏 THAL-570）、#2203（红米 86 待机唤醒先出原桌面）。
+- 当天新开的 #2202 #2203 在 2027-01-02 处理了。
 
 ## 现状（2027-01-01 巡检，已随 2.41 发布）
 

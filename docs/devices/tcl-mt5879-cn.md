@@ -149,3 +149,5 @@ tcl_m7642（安卓 9）上即使什么都没接，也有 `sim-kb`（classes 0x63
 ## 装包时 system_server 崩过一次（2027-01-01，2.41，固件 2025103118）
 
 多屏互动点「同意」、系统替换完 `app.orchard.tv` 后 3 秒，`RoleManagerService: Granting default roles...` 绑定 `RoleControllerService` 时抛 `SecurityException: Unable to find app for caller … (pid=569)`，system_server 退出，电视自己软重启。栈里没有 Aerial，旧进程当时已经结束，新进程还没起来。这是系统在任何 App 更新后都会走的一步；以前每次发版都这样装，没有记录过。包已经装好，约两分钟后自己回到 Aerial，守护和两个 walleve 服务都还在列表里，之后自检、屏保、待机唤醒正常。装完如果 adb 报 `Can't find service: package`，等两分钟再看，不要重推。
+
+2027-01-02 又发生一次，栈完全相同（09:56:43，替换完 3 秒）。这次电视是 09:54:52 冷启动的，装包时开机不到两分钟；昨天那次也是刚开机几分钟。会不会和刚开机就装有关还不确定，下次装之前先等 5 分钟再看。
