@@ -227,6 +227,7 @@
     <string name="pin_create_hint">Four digits. Keep it somewhere safe: if it is forgotten, only a computer over ADB can clear it.</string>
     <string name="pin_confirm">Enter It Again</string>
     <string name="pin_wrong">Wrong PIN. Try again.</string>
+    <string name="pin_wait">Too many tries. Try again in %1$d s.</string>
     <string name="pin_mismatch">The two PINs differ. Choose one again.</string>
     <string name="pin_kind_hint">Digits come from the number keys or the keypad. Arrows are four presses of the arrow keys, and a child watching sees nothing to copy.</string>
     <string name="pin_kind_digits">Four Digits</string>

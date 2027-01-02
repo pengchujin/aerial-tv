@@ -226,6 +226,7 @@
     <string name="pin_create_hint">4 位数字。请记好：忘了只能用电脑通过 ADB 清除。</string>
     <string name="pin_confirm">再输入一次</string>
     <string name="pin_wrong">密码不对，请重试。</string>
+    <string name="pin_wait">尝试次数过多，请在 %1$d 秒后重试。</string>
     <string name="pin_mismatch">两次输入的不一样，请重新设置。</string>
     <string name="pin_kind_hint">数字密码用遥控器的数字键或屏幕键盘输入；方向键密码按 4 下方向键，当着孩子输入也看不出来。</string>
     <string name="pin_kind_digits">4 位数字</string>

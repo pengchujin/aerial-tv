@@ -219,6 +219,7 @@
     <string name="pin_create_hint">Чотири цифри. Збережіть його в надійному місці: якщо його забуто, скинути його можна лише з комп’ютера через ADB.</string>
     <string name="pin_confirm">Введіть ще раз</string>
     <string name="pin_wrong">Неправильний PIN-код. Спробуйте ще раз.</string>
+    <string name="pin_wait">Забагато спроб. Повторіть через %1$d с.</string>
     <string name="pin_mismatch">PIN-коди не збігаються. Виберіть знову.</string>
     <string name="pin_kind_hint">Цифри вводяться цифровими клавішами або з клавіатури на екрані. Стрілки — це чотири натискання клавіш зі стрілками, і дитина поруч нічого не побачить.</string>
     <string name="pin_kind_digits">Чотири цифри</string>
