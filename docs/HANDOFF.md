@@ -2,9 +2,15 @@
 
 写给接手 Aerial 的人或 AI。先读这份，再读 [ARCHITECTURE.md](ARCHITECTURE.md) 和 [devices/](devices/)。
 
-## 现状（2027-01-02 巡检，2.42 已编好测好，还没发布）
+## 现状（2027-01-02 2.42 发版）
 
-- **2.42（versionCode 206）+ Aerial Lite 1.60（62）：代码在 main（dcb8d2f3），GitHub Release 没有发，官网还是 2.41**。定时任务里 `gh release create` 被 Claude Code 的 auto mode 拦下，和前两天一样，没有绕过。三个包在 `local/triage/2027-01-02/release-2.42/`（`commit.txt` 是编译用的提交，`notes.md` 是写好的双语说明），两台电视测的就是这几个文件。户主同意后：`gh release create v2.42 --target dcb8d2f3…` 附这三个包，核对 MD5，跑 `tools/deploy-site.sh`，再跑 `local/triage/release-2.42-posts.py`。发之前如果 main 上又有代码改动，要重新编译（versionCode ≥ 207，Lite ≥ 63）并重测。
+- **2.42（versionCode 206）+ Aerial Lite 1.60（62），2027-01-02 发布**（[v2.42](https://github.com/pengchujin/aerial-tv/releases/tag/v2.42)，tag 在 dcb8d2f3）：下面一节的全部改动。发布的就是在两台电视上测过的那几个包，下载回来 MD5 一致。早上定时任务里发版那一步被 auto mode 拦下，户主当天同意后才发的。
+- 官网已部署：两个域名的 version.txt 是 v2.42，notes.json 第一条是 2.42，三个 APK 的 MD5 和 Release 一致，`/diag/` 的两个诊断包还在。
+- #2200 #2204 #2205 #2206 #2207 #2197 #2166 贴了发布链接（`local/triage/release-2.42-posts.py`），留着等确认。
+- 两台电视上装的就是正式包 2.42（206）。**下次发版 versionCode ≥ 207，Lite ≥ 63。**
+
+## 现状（2027-01-02 巡检，已随 2.42 发布）
+
 - 全量巡检（335 issue、75 PR，没有新 PR，PR 也没有新发言）：归类在 `local/triage/2027-01-02-full.md`，回复 `replies-2027-01-02.py`（11 条，`posted-2027-01-02.txt`）。关 1 个：#2184（用户确认）。
 - **改动**：
   - **#2200 海信杜比视界屏保每次跳回同一画面**（1b8e2496，2.41 带来的）：见 `hisense-vidaa.md`。发灰已由报告人确认修好。
