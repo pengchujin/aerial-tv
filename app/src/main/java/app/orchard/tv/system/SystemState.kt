@@ -424,6 +424,9 @@ object SystemProbe {
             // adb on the TV). Not one of the launcher's Home activities, so the guard leaves it.
             Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
                 .setComponent(ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity")),
+            // Honor box Pro (HiTV-M1, Android 5.1.1, issue #2207): ACTION_SETTINGS lands in AOSP's
+            // com.android.settings; the box's own settings are Huawei's app (the reporter opened it).
+            Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.huawei.settings", "com.huawei.settings.SettingsMainActivity")),
             Intent(Settings.ACTION_SETTINGS),
             // Konka Android TV 553 (Hi3751V553, Android 5.1.1) has neither of the above: its settings
             // are a second app, opened by component on the TV by the reporter (issue #918).

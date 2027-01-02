@@ -35,6 +35,9 @@ object SystemIntents {
         // Baofeng TV's own settings, which answer no settings action (AML_T962, Android 9, the full
         // app's issue #1339); not verified on Baofeng's Android 4.x.
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.baofengtv.settings", "com.baofengtv.settings.MainActivity")),
+        // Huawei and Honor boxes: their own settings before AOSP's, as in the full app (#2207, found
+        // on Android 5.1); not verified on one with Android 4.x.
+        Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.huawei.settings", "com.huawei.settings.SettingsMainActivity")),
         Intent(Settings.ACTION_SETTINGS),
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.konka.systemsetting", "com.konka.systemsetting.MainActivity")),
         Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.tcl.settings", "com.tcl.settings.ui.MainActivity")),
