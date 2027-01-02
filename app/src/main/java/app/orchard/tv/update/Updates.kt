@@ -120,6 +120,10 @@ object Updates {
         maxAgeMs: Long = UpdateCheck.MAX_AGE_MS,
         networkCameUp: Boolean = false,
     ) {
+        // Automatic checks only when turned on in settings (default off, so a new
+        // release never prompts unasked). A forced check is the user asking, in
+        // Personalize or over the config receiver, and always runs.
+        if (!force && !app.orchard.tv.settings.AerialSettings.updateChecks) return
         checker?.check(force, maxAgeMs, networkCameUp, when {
             force -> "forced"
             networkCameUp -> "network"

@@ -36,6 +36,9 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Read TvProvider preview-program cards for the channel rows. Granted over
+         ADB at install (pm grant), never prompted; without it the rows stay off. -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Which app is in front, where a launcher hides from accessibility (Xiaomi PatchWall on
          Android 6, issue #81); granted over ADB. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"

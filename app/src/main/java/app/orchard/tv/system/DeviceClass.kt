@@ -13,6 +13,8 @@ import android.os.Build
  * - Android 6 and older: these are all several years old (Xiaomi MiTV4, Letv, Konka, Whaley);
  * - two cores or fewer.
  * TVs with 2-4 GB on Android 9-14 (Xiaomi MFTR0, TCL MT5879, Hisense) are not counted.
+ * Sony BRAVIA VH2 (MT5895) boards are counted despite 3 GB / Android 12: the GPU
+ * cannot keep up with Full effects (liquid glass, sheen/parallax).
  */
 object DeviceClass {
     @Volatile private var known: Boolean? = null
@@ -21,8 +23,19 @@ object DeviceClass {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         val mb = info.totalMem / (1 shl 20)
-        (am.isLowRamDevice || mb < 1800 || Build.VERSION.SDK_INT < 24 || Runtime.getRuntime().availableProcessors() <= 2)
+        (am.isLowRamDevice || mb < 1800 || Build.VERSION.SDK_INT < 24 || Runtime.getRuntime().availableProcessors() <= 2 || sonyVh2())
             .also { known = it }
+    }
+
+    /** Sony VH2 / MT5895 boards: weak GPU, Lite effects by default. */
+    internal fun sonyVh2(
+        hardware: String = Build.HARDWARE.orEmpty(),
+        board: String = Build.BOARD.orEmpty(),
+        device: String = Build.DEVICE.orEmpty(),
+        fingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ): Boolean {
+        val fields = listOf(hardware, board, device).map { it.lowercase() }
+        return fields.any { "mt5895" in it } || device == "BRAVIA_VH2" || "_VH2_" in fingerprint
     }
 
     /** One line for diagnostics: what the check saw. */

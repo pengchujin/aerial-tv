@@ -210,6 +210,36 @@ fun WallpaperSheet(
                         AerialSettings.wallpaperAlwaysMoves, AerialSettings::chooseWallpaperAlwaysMoves, first = true,
                     )
                 }
+                // Channel rows of preview-program cards (TvProvider).
+                if (Wallpapers.isVideo()) Group { note ->
+                    Choices(
+                        R.string.st_channel_rows, stringResource(R.string.st_channel_rows_hint), note,
+                        listOf(false to R.string.st_off, true to R.string.st_on),
+                        AerialSettings.channelRows, AerialSettings::chooseChannelRows, first = true,
+                    )
+                    // Channel art disk cache (12 MB LRU cap): size + one-tap clear.
+                    var cacheTick by remember { mutableStateOf(0) }
+                    val cacheBytes = remember(cacheTick) {
+                        app.orchard.tv.channels.ChannelPrograms.diskCacheBytes()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            stringResource(R.string.st_channel_cache),
+                            style = Type.Body, modifier = Modifier.weight(1f),
+                        )
+                        ActionChip(
+                            stringResource(
+                                R.string.st_channel_cache_clear,
+                                "%.1f MB".format(cacheBytes / 1048576.0),
+                            ),
+                            Glyph.Trash,
+                            onClick = {
+                                app.orchard.tv.channels.ChannelPrograms.clearDiskCache()
+                                cacheTick++
+                            },
+                        )
+                    }
+                }
                 // Only for "My Photos, in turn": how often the next photo comes (issue #1314).
                 if (Wallpapers.selectedId == Wallpapers.ROTATE_PHOTOS) Group { note ->
                     Choices(
@@ -432,8 +462,16 @@ fun WallpaperSheet(
                 Spacer(Modifier.height(22.dp))
                 SectionTitle(R.string.cc_about)
                 Group(stringResource(R.string.cc_about_version, Updates.current) + " · " + BuildConfig.FLAVOR) { note ->
+                    // Automatic update checks, off by default; turning them on looks now.
+                    Choices(
+                        R.string.st_update_checks, stringResource(R.string.st_update_checks_hint), note,
+                        listOf(false to R.string.st_off, true to R.string.st_on),
+                        AerialSettings.updateChecks,
+                        { on -> AerialSettings.chooseUpdateChecks(on); if (on) Updates.checkIfStale(force = true) },
+                        first = true,
+                    )
                     val latest = Updates.available
-                    SettingRow(R.string.cc_about_update, null, note, first = true) {
+                    SettingRow(R.string.cc_about_update, null, note, first = false) {
                         // Now the last row that takes focus: bring the note under it into view too.
                         Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(scroll.maxValue) } }) {
                             ActionChip(

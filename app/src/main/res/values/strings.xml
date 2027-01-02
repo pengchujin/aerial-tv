@@ -267,6 +267,12 @@
     <string name="wp_video_note">Your own video, sent from the phone, silent and on a loop. It moves like the aerial films and stops on the frame showing.</string>
     <string name="wp_source_note">This input\'s live picture behind Home, without sound; open the input for sound. Going down to the apps, it gives way to a frosted background. A dark picture shows while the input has nothing to show.</string>
     <string name="st_play">Playing</string>
+    <string name="st_channel_cache">Channel art cache</string>
+    <string name="st_channel_cache_clear">Clear (%1$s / 12 MB)</string>
+    <string name="st_channel_rows">Channel rows</string>
+    <string name="st_channel_rows_hint">Program cards apps publish to the TV (YouTube, Apple TV, SmartTube): press Up on an app and its card row takes the bottom row, hiding the apps; Down, Back or Home brings the apps back. The row shows over a video wallpaper; your wallpaper stays behind it.</string>
+    <string name="st_update_checks">Update checks</string>
+    <string name="st_update_checks_hint">Off by default: no automatic checks and no update prompt. You can still check by hand below.</string>
     <string name="st_play_still">When still</string>
     <string name="st_play_always">Always</string>
     <string name="st_play_hint">When still: after 10 seconds on the top row (either row in two rows); a key stops it. Always: keys do not stop it, and it is shaded a little; it stops when you go further down to the apps.</string>

@@ -172,6 +172,12 @@ object AerialSettings {
      */
     var wallpaperAlwaysMoves by mutableStateOf(false); private set
 
+    /** Channel rows of preview-program cards over the shelf (TvProvider). */
+    var channelRows by mutableStateOf(true); private set
+
+    /** Automatic update checks; off by default so no update prompt appears unasked. */
+    var updateChecks by mutableStateOf(false); private set
+
     /** The weather beside the clock; off for those who want the time alone (issue #472). */
     var showWeather by mutableStateOf(true); private set
 
@@ -260,6 +266,8 @@ object AerialSettings {
         homePlate = prefs.getBoolean("home_plate", true)
         chosenAllNames = prefs.getBoolean("show_all_names", false)
         wallpaperAlwaysMoves = prefs.getBoolean("wallpaper_always_moves", false)
+        channelRows = prefs.getBoolean("channel_rows", true)
+        updateChecks = prefs.getBoolean("update_checks", false)
         showWeather = prefs.getBoolean("show_weather", true)
         screensaverClock = prefs.getBoolean("screensaver_clock", true)
         screensaverCaption = prefs.getBoolean("screensaver_caption", true)
@@ -378,6 +386,16 @@ object AerialSettings {
     fun chooseWallpaperAlwaysMoves(on: Boolean) {
         wallpaperAlwaysMoves = on
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("wallpaper_always_moves", on) }
+    }
+
+    fun chooseChannelRows(on: Boolean) {
+        channelRows = on
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("channel_rows", on) }
+    }
+
+    fun chooseUpdateChecks(on: Boolean) {
+        updateChecks = on
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("update_checks", on) }
     }
 
     fun chooseShowWeather(on: Boolean) {

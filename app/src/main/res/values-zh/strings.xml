@@ -266,6 +266,12 @@
     <string name="wp_video_note">你从手机发来的这个视频，静音、循环播放。和航拍一样会动，按键时停在当前画面。</string>
     <string name="wp_source_note">这个信号源的实时画面，没有声音，打开这个信号源才有声音。往下选 App 时换成磨砂背景；没有画面时显示深色背景。</string>
     <string name="st_play">播放</string>
+    <string name="st_channel_cache">节目卡缓存</string>
+    <string name="st_channel_cache_clear">清除（%1$s / 12 MB）</string>
+    <string name="st_channel_rows">频道行</string>
+    <string name="st_channel_rows_hint">应用上报到电视的节目卡（YouTube、Apple TV、SmartTube）：停在应用上按上键，节目行占最下面一行、应用行隐藏；下键、返回或 Home 恢复应用行。节目行只在视频壁纸上显示，壁纸始终在行后。</string>
+    <string name="st_update_checks">更新检查</string>
+    <string name="st_update_checks_hint">默认关：不自动检查、不弹更新提示。仍可在下方手动检查。</string>
     <string name="st_play_still">静止时</string>
     <string name="st_play_always">一直</string>
     <string name="st_play_hint">静止时：在第一排（双排时前两排）停 10 秒后播放，按键停下。一直：按键不停，背景压暗一点；再往下进入其余 App 时停下。</string>
