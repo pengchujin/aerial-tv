@@ -537,7 +537,26 @@ private fun AerialSaver(
 
     DisposableEffect(player) {
         val opened = SystemClock.elapsedRealtime()
+        // What a film that stutters was short of, for the diagnostics: waiting for data is the
+        // network or the disk, frames dropped with no wait the decoder (issue #2205, whose log said
+        // only when the first frame came).
+        var waits = 0
+        var waitedMs = 0L
+        var waitingSince = 0L
         val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                val now = SystemClock.elapsedRealtime()
+                if (waitingSince != 0L) {
+                    waitedMs += now - waitingSince
+                    waitingSince = 0L
+                }
+                // Only a film that was showing: a start or a skip waits for its first data anyway.
+                if (state == Player.STATE_BUFFERING && playing) {
+                    waits++
+                    waitingSince = now
+                }
+            }
+
             override fun onRenderedFirstFrame() {
                 if (!playing) {
                     DiagLog.i("first frame of ${player.currentMediaItem?.mediaId} after ${SystemClock.elapsedRealtime() - opened} ms")
@@ -602,6 +621,11 @@ private fun AerialSaver(
         AerialStart.running = true
         onDispose {
             AerialStart.running = false
+            if (shownAny) {
+                if (waitingSince != 0L) waitedMs += SystemClock.elapsedRealtime() - waitingSince
+                val frames = player.videoDecoderCounters?.let { ", dropped ${it.droppedBufferCount} of ${it.renderedOutputBufferCount + it.droppedBufferCount} frames" }.orEmpty()
+                DiagLog.i("screensaver film (${quality.key}): waited for data $waits times, $waitedMs ms in all$frames")
+            }
             if (shownAny) player.currentMediaItem?.mediaId?.let { leave(it, player.currentPosition, persist = true) }
             handler.removeCallbacksAndMessages(null)
             player.removeListener(listener)
