@@ -3394,6 +3394,12 @@ class HomeGuardService : AccessibilityService() {
             // resolve-activity stays on FallbackHome and set-home-activity rejects Aerial with
             // "cannot be home". Verified on device; dumpsys and logs in the linked issue.
             "com.mylejia.launcher" to listOf("com.mylejia.launcher.activity.DesktopActivity"),
+            // China Mobile's launcher on Skyworth E900V22F (p291_iptv, Android 9, issue #2206): the
+            // firmware starts it by component on Home. The Home query does return it, but it is no
+            // system app there and Home resolves to Android's chooser, so it was passed over as an
+            // app the viewer had installed (#1136) and stayed in front. From the reporter's
+            // diagnostics; not tried on that box.
+            "com.pukka.ydepg" to listOf("com.pukka.ydepg.launcher.ui.MainActivity"),
             // TCL's launcher on sugarcane_mi (MStar m7221, Android 8.0): a Home query from Aerial
             // found nothing at all, not even this, so it stayed in front after every power-on until
             // Aerial was opened once (issue #1076, the reporter's agent sampling every 2 minutes).
