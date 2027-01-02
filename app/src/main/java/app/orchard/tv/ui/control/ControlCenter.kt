@@ -341,8 +341,10 @@ private fun MainPage(
                 focusRequester = first,
                 modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = first },
             ) {
-                // TCL lists no inputs to Android; its own input panel is the next best thing.
-                vm.overlay = if (vm.sources.isEmpty() && SystemProbe.openInputPicker(context)) Overlay.None
+                // TCL lists no inputs to Android. XGIMI lists HDMI, but those rows only open its
+                // source page (issue #241), so the button opens that page instead of the list.
+                val vendorPage = vm.sources.isEmpty() || SystemProbe.listedInputsNeedVendorPage(vm.sources)
+                vm.overlay = if (vendorPage && SystemProbe.openInputPicker(context)) Overlay.None
                 else Overlay.ControlCenter(CcPage.Inputs)
             }
             RoundButton(
@@ -793,8 +795,10 @@ private fun BrightnessRow(vm: HomeViewModel, notches: Int?) {
     val level = vm.brightness
     if (level == null) {
         MenuRow(Glyph.Sun, stringResource(R.string.cc_brightness), onClick = {
-            vm.overlay = Overlay.None
-            SystemProbe.openPictureSettings(context)
+            vm.whenUnlocked {
+                vm.overlay = Overlay.None
+                SystemProbe.openPictureSettings(context)
+            }
         }, trailing = stringResource(R.string.cc_brightness_in_settings) + " ›")
     } else {
         SliderRow(
